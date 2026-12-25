@@ -1,5 +1,9 @@
 import { STORAGE_KEYS } from "./keys";
 
+import {
+  validateListeningHistory,
+} from "../features/insights/listeningHistory";
+
 const ARRAY_KEYS = new Set([
   STORAGE_KEYS.FAVOURITES,
   STORAGE_KEYS.PLAYLISTS,
@@ -25,6 +29,10 @@ function isRecord(value) {
 export function validateStoredValue(key, value) {
   if (value === null) {
     return true;
+  }
+
+  if (key === STORAGE_KEYS.LISTENING_HISTORY) {
+    return validateListeningHistory(value);
   }
 
   if (ARRAY_KEYS.has(key)) {

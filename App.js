@@ -87,6 +87,12 @@ import {
 import { calculateStatistics } from "./src/features/insights/statistics";
 
 import {
+  createListeningHistory,
+  pruneListeningHistory,
+  recordListening,
+} from "./src/features/insights/listeningHistory";
+
+import {
   createListeningSession,
   sampleListening,
 } from "./src/features/insights/listeningAnalytics";
@@ -202,6 +208,12 @@ export default function App() {
   const [counts, setCounts] = useState({});
   const [recent, setRecent] = useState([]);
   const [lastPlayedAt, setLastPlayedAt] = useState({});
+
+  const listeningHistoryRef = useRef(
+    createListeningHistory(),
+  );
+
+  const historyDirtyRef = useRef(false);
   const [settings, setSettings] = useState({
     haptics: true,
     autoplay: false,
@@ -1057,6 +1069,7 @@ export default function App() {
           STORAGE_KEYS.COUNTS,
           STORAGE_KEYS.RECENT,
           STORAGE_KEYS.LAST_PLAYED,
+          STORAGE_KEYS.LISTENING_HISTORY,
           STORAGE_KEYS.SETTINGS,
           STORAGE_KEYS.DARK_MODE,
           STORAGE_KEYS.IMPORTED,
@@ -1099,6 +1112,14 @@ export default function App() {
 
         if (values[STORAGE_KEYS.LAST_PLAYED] !== null) {
           setLastPlayedAt(values[STORAGE_KEYS.LAST_PLAYED]);
+        }
+
+        const savedHistory =
+          values[STORAGE_KEYS.LISTENING_HISTORY];
+
+        if (savedHistory) {
+          listeningHistoryRef.current =
+            pruneListeningHistory(savedHistory);
         }
 
         if (values[STORAGE_KEYS.SETTINGS] !== null) {
@@ -1369,6 +1390,21 @@ export default function App() {
 
         listeningRef.current = result.session;
 
+        if (result.elapsedSeconds > 0 || result.qualified) {
+          const previous = listeningHistoryRef.current;
+
+          const next = recordListening(previous, {
+            elapsedSeconds: result.elapsedSeconds,
+            qualified: result.qualified,
+            now: result.session.sampledAt,
+          });
+
+          if (next !== previous) {
+            listeningHistoryRef.current = next;
+            historyDirtyRef.current = true;
+          }
+        }
+
         if (result.qualified) {
 
           setCounts((c) => ({
@@ -1395,6 +1431,60 @@ export default function App() {
     return () => {
       cancelled = true;
       clearInterval(timer);
+    };
+  }, [storageReady]);
+
+  // Flush listening history independently of UI state.
+  useEffect(() => {
+    if (!storageReady) return;
+
+    let writing = false;
+
+    const flush = async () => {
+      if (
+        writing ||
+        !historyDirtyRef.current ||
+        !storageReadyRef.current
+      ) return;
+
+      writing = true;
+
+      const snapshot = listeningHistoryRef.current;
+
+      try {
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.LISTENING_HISTORY,
+          JSON.stringify(snapshot),
+        );
+
+        if (listeningHistoryRef.current === snapshot) {
+          historyDirtyRef.current = false;
+        }
+      } catch (error) {
+        console.warn(
+          "[Aurelia] Listening history save failed",
+          error,
+        );
+      } finally {
+        writing = false;
+      }
+    };
+
+    const timer = setInterval(flush, 15000);
+
+    const subscription = AppState.addEventListener(
+      "change",
+      next => {
+        if (next !== "active") {
+          flush();
+        }
+      },
+    );
+
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+      flush();
     };
   }, [storageReady]);
 
