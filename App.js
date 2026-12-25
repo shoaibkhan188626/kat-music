@@ -8,6 +8,11 @@ import AccentPicker from "./src/components/AccentPicker";
 import SoundStudio from "./src/components/SoundStudio";
 
 import {
+  readAudioSession,
+  sameAudioSession,
+} from "./src/services/audioSession";
+
+import {
   createCustomEqualizer,
   createCustomProfile,
   isValidCustomProfile,
@@ -179,10 +184,59 @@ export default function App() {
   const eqBusyRef = useRef(false);
   const eqRequestRef = useRef(0);
   const eqRestoreKeyRef = useRef(null);
+  const [audioSession, setAudioSession] = useState(null);
+  const audioSessionRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let pending = false;
+
+    const refreshSession = async () => {
+      if (cancelled || pending) return;
+
+      pending = true;
+
+      try {
+        const next = await readAudioSession(KatExtras);
+
+        if (cancelled) return;
+
+        const previous = audioSessionRef.current;
+
+        if (
+          !previous ||
+          previous.available !== next.available ||
+          previous.sessionId !== next.sessionId ||
+          previous.generation !== next.generation
+        ) {
+          audioSessionRef.current = next;
+          eqRestoreKeyRef.current = null;
+          setEqState(null);
+          setAudioSession(next);
+        }
+      } finally {
+        pending = false;
+      }
+    };
+
+    refreshSession();
+
+    const timer = setInterval(refreshSession, 1500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
 
   const applyEqualizerPreset = async preset => {
     if (eqBusyRef.current) {
       toast("Equalizer is updating");
+      return;
+    }
+
+    if (!audioSessionRef.current?.available) {
+      toast("Start playback to enable audio effects");
       return;
     }
 
@@ -229,7 +283,11 @@ export default function App() {
   };
 
   const runStudioOperation = async operation => {
-    if (eqBusyRef.current || !storageReadyRef.current) {
+    if (
+      eqBusyRef.current ||
+      !storageReadyRef.current ||
+      !audioSessionRef.current?.available
+    ) {
       return;
     }
 
@@ -487,8 +545,7 @@ export default function App() {
   useEffect(() => {
     if (
       !storageReady ||
-      !current?.id ||
-      !playing ||
+      !audioSession?.available ||
       !equalizer.isSupported() ||
       eqBusyRef.current
     ) {
@@ -503,8 +560,11 @@ export default function App() {
       ? "custom"
       : normalizePreset(settings.eq);
 
+    const session = audioSession;
+
     const key = JSON.stringify([
-      String(current.id),
+      session.sessionId,
+      session.generation,
       preset,
       useCustom ? settings.customEq : null,
     ]);
@@ -519,16 +579,37 @@ export default function App() {
 
     const restore = async () => {
       try {
+        let nextState = null;
+
+        const before = await readAudioSession(KatExtras);
+
+        if (!sameAudioSession(session, before)) {
+          eqRestoreKeyRef.current = null;
+          return;
+        }
+
         if (useCustom) {
-          setEqState(
-            await customEqualizer.applyProfile(settings.customEq),
+          nextState = await customEqualizer.applyProfile(
+            settings.customEq,
           );
         } else {
           await equalizer.applyPreset(preset);
 
           if (customEqualizer.supported()) {
-            setEqState(await customEqualizer.read());
+            nextState = await customEqualizer.read();
           }
+        }
+
+        const confirmed = await readAudioSession(KatExtras);
+
+        if (
+          sameAudioSession(session, confirmed) &&
+          sameAudioSession(session, audioSessionRef.current)
+        ) {
+          setEqState(nextState);
+        } else {
+          eqRestoreKeyRef.current = null;
+          setEqState(null);
         }
       } catch (error) {
         setEqState(null);
@@ -546,8 +627,7 @@ export default function App() {
     restore();
   }, [
     storageReady,
-    current?.id,
-    playing,
+    audioSession,
     settings.eq,
     settings.customEq,
     eqBusy,
@@ -3357,6 +3437,7 @@ export default function App() {
             theme={t}
             state={eqState}
             busy={eqBusy || !storageReady}
+            sessionAvailable={audioSession?.available === true}
             preset={settings.eq}
             hasCustomProfile={
               isValidCustomProfile(settings.customEq)

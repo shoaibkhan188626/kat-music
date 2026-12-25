@@ -84,7 +84,8 @@ function ResponseCurve({ state, accent, line }) {
 export default function SoundStudio({
   theme,
   state,
-  busy,
+  busy: operationBusy,
+  sessionAvailable = false,
   preset,
   hasCustomProfile,
   onLoad,
@@ -94,6 +95,7 @@ export default function SoundStudio({
   onReset,
 }) {
   const accent = theme.primary;
+  const busy = operationBusy || !sessionAvailable;
 
   const buttonStyle = [
     styles.action,
@@ -121,6 +123,22 @@ export default function SoundStudio({
       <Text style={[styles.subtitle, { color: theme.dim }]}>
         Fine-tune your listening experience.
       </Text>
+
+      {!sessionAvailable && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[
+            styles.note,
+            {
+              color: theme.dim,
+              marginBottom: 16,
+            },
+          ]}
+        >
+          Start local playback to activate Sound Studio.
+          Audio effects are isolated to Aurelia.
+        </Text>
+      )}
 
       <View style={styles.presets}>
         {EQ_PRESETS.map(item => {
@@ -179,14 +197,14 @@ export default function SoundStudio({
         )}
       </View>
 
-      {busy && (
+      {operationBusy && (
         <ActivityIndicator
           color={accent}
           style={{ marginVertical: 8 }}
         />
       )}
 
-      {!state ? (
+      {!state || !sessionAvailable ? (
         <Pressable
           disabled={busy}
           onPress={onLoad}
@@ -319,10 +337,10 @@ export default function SoundStudio({
             The curve shows band gains, not measured audio response.
           </Text>
 
-          {state.scope === "global-output" && (
+          {state.scope === "playback-session" && (
             <Text style={[styles.note, { color: theme.dim }]}>
-              Device-wide audio effect. Availability depends on
-              Android and your audio output.
+              Dedicated playback session. Audio effects apply
+              to Aurelia's local playback.
             </Text>
           )}
         </>
