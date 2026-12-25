@@ -11,6 +11,8 @@ import { setupPlayer } from "./src/services/playerSetup";
 
 import { CHIPS, SORTS, sortTracks } from "./src/features/library/libraryUtils";
 
+import { shuffleArr } from "./src/features/playback/queueUtils";
+
 import React, {
   useCallback,
   useEffect,
@@ -65,15 +67,6 @@ import LineIcon from "./src/components/LineIcons";
 const { KatLibrary, KatExtras } = NativeModules;
 let skipDirection = 1; // +1 next (slide from right), -1 previous (from left)
 const toast = (msg) => ToastAndroid.show(msg, ToastAndroid.SHORT);
-const shuffleArr = (a) => {
-  const x = [...a];
-  for (let i = x.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [x[i], x[j]] = [x[j], x[i]];
-  }
-  return x;
-};
-
 // ---- Stable (module-level) animated components ----
 // Defined OUTSIDE App so React never remounts them on App re-renders.
 // v15.2.0 (video review): sliders/visualizer are Animated.Value-driven —
