@@ -185,8 +185,8 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
     }
 
     // ---------- Native equalizer ----------
-    // Session zero is a device-dependent global output effect.
-    // Dedicated player-session attachment requires playback integration.
+    // Audio effects require a dedicated playback session.
+    // Never attach effects to the global output mix.
 
     private val eqLock = Any()
 
@@ -194,29 +194,112 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
     private var bass: BassBoost? = null
     private var virtualizer: Virtualizer? = null
 
+    private var attachedSessionId = 0
+    private var attachedGeneration = -1L
+    private var effectsDisposed = false
+
+    private val sessionListener:
+        (AudioSessionRegistry.Snapshot) -> Unit = {
+            synchronized(eqLock) {
+                val current = AudioSessionRegistry.snapshot()
+
+                if (
+                    attachedSessionId != current.sessionId ||
+                    attachedGeneration != current.generation
+                ) {
+                    releaseEffects()
+                }
+            }
+        }
+
+    init {
+        AudioSessionRegistry.addListener(sessionListener)
+    }
+
+    private fun releaseEffects() {
+        try { virtualizer?.release() } catch (_: Exception) {}
+        try { bass?.release() } catch (_: Exception) {}
+        try { equalizer?.release() } catch (_: Exception) {}
+
+        virtualizer = null
+        bass = null
+        equalizer = null
+
+        attachedSessionId = 0
+        attachedGeneration = -1L
+    }
+
     private fun requireEqualizer(): Equalizer {
+        check(!effectsDisposed) {
+            "Audio effect module has been disposed"
+        }
+
+        val session = AudioSessionRegistry.snapshot()
+
+        if (
+            attachedSessionId != session.sessionId ||
+            attachedGeneration != session.generation
+        ) {
+            releaseEffects()
+        }
+
+        check(session.sessionId > 0) {
+            "Dedicated playback audio session unavailable"
+        }
+
         val existing = equalizer
 
-        if (existing != null) {
-            check(existing.hasControl()) {
-                "Equalizer control unavailable"
-            }
-
+        if (existing != null && existing.hasControl()) {
             return existing
         }
 
-        val created = Equalizer(0, 0)
+        releaseEffects()
 
-        if (!created.hasControl()) {
-            created.release()
-            throw IllegalStateException(
+        val created = Equalizer(0, session.sessionId)
+
+        try {
+            check(created.hasControl()) {
                 "Equalizer control unavailable"
-            )
+            }
+
+            check(AudioSessionRegistry.snapshot() == session) {
+                "Playback audio session changed"
+            }
+
+            equalizer = created
+            attachedSessionId = session.sessionId
+            attachedGeneration = session.generation
+
+            return created
+        } catch (error: Exception) {
+            created.release()
+            throw error
         }
+    }
 
-        equalizer = created
+    @ReactMethod
+    fun getAudioSessionState(promise: Promise) {
+        synchronized(eqLock) {
+            val session = AudioSessionRegistry.snapshot()
 
-        return created
+            val state = Arguments.createMap()
+
+            state.putBoolean(
+                "available",
+                !effectsDisposed && session.sessionId > 0
+            )
+
+            state.putInt("sessionId", session.sessionId)
+
+            state.putDouble(
+                "generation",
+                session.generation.toDouble()
+            )
+
+            state.putString("scope", "playback-session")
+
+            promise.resolve(state)
+        }
     }
 
     private fun requireSuccess(status: Int) {
@@ -265,7 +348,9 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
         return Arguments.createMap().apply {
             putBoolean("enabled", eq.enabled)
             putBoolean("hasControl", eq.hasControl())
-            putString("scope", "global-output")
+            putString("scope", "playback-session")
+            putInt("sessionId", attachedSessionId)
+            putDouble("generation", attachedGeneration.toDouble())
             putInt("minGainMb", range[0].toInt())
             putInt("maxGainMb", range[1].toInt())
             putArray("bands", bands)
@@ -330,7 +415,7 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
                 if (preset == "bass") {
                     try {
                         if (bass == null) {
-                            bass = BassBoost(0, 0)
+                            bass = BassBoost(0, attachedSessionId)
                         }
 
                         bass?.let { effect ->
@@ -352,7 +437,7 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
                 if (preset == "live") {
                     try {
                         if (virtualizer == null) {
-                            virtualizer = Virtualizer(0, 0)
+                            virtualizer = Virtualizer(0, attachedSessionId)
                         }
 
                         virtualizer?.let { effect ->
@@ -465,14 +550,11 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
     }
 
     override fun invalidate() {
-        synchronized(eqLock) {
-            try { equalizer?.release() } catch (_: Exception) {}
-            try { bass?.release() } catch (_: Exception) {}
-            try { virtualizer?.release() } catch (_: Exception) {}
+        AudioSessionRegistry.removeListener(sessionListener)
 
-            equalizer = null
-            bass = null
-            virtualizer = null
+        synchronized(eqLock) {
+            effectsDisposed = true
+            releaseEffects()
         }
 
         super.invalidate()
