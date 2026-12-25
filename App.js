@@ -1609,31 +1609,91 @@ export default function App() {
     }, 1000);
   };
 
+  const originalQueueRef = useRef([]);
+  const shuffleBusyRef = useRef(false);
+
   const toggleShuffle = async () => {
-    const q = await TrackPlayer.getQueue().catch(() => []);
-    if (q.length < 2) {
-      toast("Queue too small to shuffle");
+    if (shuffleBusyRef.current) {
       return;
     }
-    const idx = (await TrackPlayer.getActiveTrackIndex().catch(() => 0)) || 0;
-    const pos = (await TrackPlayer.getProgress().catch(() => ({ position: 0 })))
-      .position;
-    const cur = q[idx];
-    const rest = q.filter((_, i) => i !== idx);
-    const newOrder = shuffled
-      ? [...q].sort((a, b) => String(a.title).localeCompare(String(b.title)))
-      : [cur, ...shuffleArr(rest)];
-    await TrackPlayer.reset();
-    await TrackPlayer.add(newOrder);
-    const newIdx = newOrder.findIndex((x) => String(x.id) === String(cur.id));
-    await TrackPlayer.skip(Math.max(0, newIdx));
-    await TrackPlayer.seekTo(pos);
-    if (playing) {
-      await TrackPlayer.play();
+
+    shuffleBusyRef.current = true;
+
+    try {
+      const queue = await TrackPlayer.getQueue();
+
+      if (queue.length < 2) {
+        toast("Queue too small to shuffle");
+        return;
+      }
+
+      const activeIndex = await TrackPlayer.getActiveTrackIndex();
+
+      if (activeIndex == null || !queue[activeIndex]) {
+        return;
+      }
+
+      const current = queue[activeIndex];
+      const ids = queue.map((track) => String(track.id));
+
+      if (new Set(ids).size !== ids.length) {
+        toast("Shuffle unavailable for duplicate queue entries");
+        return;
+      }
+
+      let target;
+
+      if (!shuffled) {
+        originalQueueRef.current = [...ids];
+
+        target = [
+          ...queue.slice(0, activeIndex + 1),
+          ...shuffleArr(queue.slice(activeIndex + 1)),
+        ];
+      } else {
+        const rank = new Map(
+          originalQueueRef.current.map((id, index) => [id, index]),
+        );
+
+        target = [...queue].sort(
+          (a, b) =>
+            (rank.get(String(a.id)) ?? Number.MAX_SAFE_INTEGER) -
+            (rank.get(String(b.id)) ?? Number.MAX_SAFE_INTEGER),
+        );
+      }
+
+      const working = [...queue];
+
+      for (let index = 0; index < target.length; index++) {
+        const from = working.findIndex(
+          (track) => String(track.id) === String(target[index].id),
+        );
+
+        if (from < 0) {
+          throw new Error("Queue changed during shuffle");
+        }
+
+        if (from !== index) {
+          await TrackPlayer.move(from, index);
+          const [track] = working.splice(from, 1);
+          working.splice(index, 0, track);
+        }
+      }
+
+      setShuffled(!shuffled);
+
+      if (shuffled) {
+        originalQueueRef.current = [];
+      }
+
+      toast(shuffled ? "Shuffle off" : "Shuffle on");
+    } catch (error) {
+      console.warn("[Aurelia] Shuffle failed", error);
+      toast("Could not reorder playback queue");
+    } finally {
+      shuffleBusyRef.current = false;
+      await refreshQueue();
     }
-    setShuffled(!shuffled);
-    refreshQueue();
-    toast(shuffled ? "Shuffle off" : "Shuffle on");
   };
 
   const cycleRepeat = async () => {
