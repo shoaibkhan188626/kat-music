@@ -1,3 +1,4 @@
+import { Image } from 'react-native';
 import { STORAGE_KEYS } from "./src/storage/keys";
 import {
   createAccentTheme,
