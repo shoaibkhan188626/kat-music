@@ -48,7 +48,7 @@
       <receiver
         android:name=".KatWidgetProvider"
         android:exported="true"
-        android:label="Kat Music">
+        android:label="@string/app_name">
         <intent-filter>
           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
           <action android:name="com.kat.music.rn.WIDGET_PREV" />

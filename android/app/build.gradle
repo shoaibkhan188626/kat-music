@@ -90,6 +90,13 @@ android {
             keyPassword 'android'
         }
     }
+    applicationVariants.all { variant ->
+        if (variant.buildType.name == "release") {
+            variant.outputs.all {
+                outputFileName = "Aurelia-${variant.versionName}.apk"
+            }
+        }
+    }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug

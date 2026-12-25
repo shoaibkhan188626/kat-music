@@ -331,7 +331,7 @@ export default function App() {
   useEffect(() => {
     if (KatExtras && KatExtras.updateWidget) {
       KatExtras.updateWidget(
-        current ? current.title : 'Kat Music',
+        current ? current.title : 'Aurelia',
         current ? current.artist : 'Tap to open',
         !!playing,
         current ? (current.artwork || null) : null);
@@ -453,8 +453,8 @@ export default function App() {
         ? PermissionsAndroid.PERMISSIONS.READ_MEDIA_AUDIO
         : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE;
       const granted = await PermissionsAndroid.request(perm, {
-        title: 'Kat Music library access',
-        message: 'Kat Music needs access to your audio files to build your offline library.',
+        title: 'Aurelia library access',
+        message: 'Aurelia needs access to your audio files to build your offline library.',
         buttonPositive: 'Allow', buttonNegative: 'Deny',
       });
       if (Platform.Version >= 33) {
@@ -940,7 +940,7 @@ export default function App() {
               </View>
               {!!qTracks.length && (
                 <>
-                  <Pressable onPress={() => exportM3U('Kat Music Queue', qTracks)} style={styles.chipBtn}><Text style={{color: t.text}}>Export M3U</Text></Pressable>
+                  <Pressable onPress={() => exportM3U('Aurelia Queue', qTracks)} style={styles.chipBtn}><Text style={{color: t.text}}>Export M3U</Text></Pressable>
                   <Pressable onPress={async () => { await TrackPlayer.reset(); refreshQueue(); }} style={styles.chipBtn}><Text style={{color: DESTRUCTIVE}}>Clear</Text></Pressable>
                 </>
               )}
@@ -1250,8 +1250,8 @@ export default function App() {
           <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={async () => {
             try {
               const ok = await KatExtras.pinWidget();
-              toast(ok ? 'Widget pin requested' : 'Long-press home screen → Widgets → Kat Music');
-            } catch (e) { toast('Long-press home screen → Widgets → Kat Music'); }
+              toast(ok ? 'Widget pin requested' : 'Long-press home screen → Widgets → Aurelia');
+            } catch (e) { toast('Long-press home screen → Widgets → Aurelia'); }
           }}>
             <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Add home-screen widget</Text>
             <Icon name="widget" size={22} color={t.dim} />
@@ -1284,7 +1284,7 @@ export default function App() {
           </Pressable>
           <Text style={[styles.section, {color: t.dim}]}>ABOUT</Text>
           <Text style={{color: t.dim, lineHeight: 21}}>
-            Kat Music v{VERSION} — React Native edition. Fully offline: your library, playlists,
+            Aurelia v{VERSION} — React Native edition. Fully offline: your library, playlists,
             favourites and stats stay on this phone. Internet is used only for Cast streaming to your own TV/speaker on your Wi-Fi. No account, no ads.
           </Text>
         </ScrollView>
@@ -1463,7 +1463,7 @@ export default function App() {
         {loading
           ? <View style={{flex: 1}}><View style={{paddingHorizontal: 14}}>{pageHeader}</View><View style={styles.empty}><ActivityIndicator size="large" color={t.primary} /><Text style={{color: t.dim, marginTop: 12}}>Scanning your library…</Text></View></View>
           : denied
-            ? <ScrollView contentContainerStyle={styles.listPad}>{pageHeader}<Empty title="Library access needed" sub="Allow audio access so Kat Music can find your songs." actionLabel="Allow access" onAction={scan} /></ScrollView>
+            ? <ScrollView contentContainerStyle={styles.listPad}>{pageHeader}<Empty title="Library access needed" sub="Allow audio access so Aurelia can find your songs." actionLabel="Allow access" onAction={scan} /></ScrollView>
             : tab === 'Search' && !group
               ? renderSearch()
               : renderCollection()}
@@ -1579,7 +1579,7 @@ export default function App() {
           </View>
           <ScrollView contentContainerStyle={{padding: 22, paddingBottom: 60}}>
             <Text style={{color: '#FAFAFA', fontSize: 19, lineHeight: 30}}>
-              {lyrics && lyrics.text ? lyrics.text : 'No lyrics file found.\n\nPlace a .lrc or .txt file with the same name next to the song and Kat Music will show it here.'}
+              {lyrics && lyrics.text ? lyrics.text : 'No lyrics file found.\n\nPlace a .lrc or .txt file with the same name next to the song and Aurelia will show it here.'}
             </Text>
           </ScrollView>
         </View>

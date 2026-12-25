@@ -54,7 +54,7 @@ class KatWidgetProvider : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val views = RemoteViews(context.packageName, R.layout.widget_kat_music)
             views.setTextViewText(R.id.widget_title,
-                prefs.getString("title", "Kat Music") ?: "Kat Music")
+                prefs.getString("title", "Aurelia") ?: "Aurelia")
             views.setTextViewText(R.id.widget_artist,
                 prefs.getString("artist", "Tap to open") ?: "Tap to open")
             val playing = prefs.getBoolean("playing", false)
