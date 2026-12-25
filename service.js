@@ -1,5 +1,6 @@
 import TrackPlayer, {Event, RepeatMode, State} from 'react-native-track-player';
 import {runPlaybackOperation} from './src/services/playbackCoordinator';
+import {startPlaybackListening} from './src/services/playbackListeningService';
 
 function remoteOperation(name, operation) {
   return runPlaybackOperation(
@@ -36,6 +37,7 @@ async function skipBy(dir) {
 let lastRestartAt = 0;
 
 export async function PlaybackService() {
+  startPlaybackListening();
   TrackPlayer.addEventListener(Event.RemotePlay, () => remoteOperation("play", () => TrackPlayer.play()));
   TrackPlayer.addEventListener(Event.RemotePause, () => remoteOperation("pause", () => TrackPlayer.pause()));
   // Headphones / notification / lock screen: the headset button mapping

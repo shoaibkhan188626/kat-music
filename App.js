@@ -94,9 +94,8 @@ import {
 } from "./src/features/insights/listeningHistory";
 
 import {
-  createListeningSession,
-  sampleListening,
-} from "./src/features/insights/listeningAnalytics";
+  listeningChannel,
+} from "./src/services/listeningChannel";
 
 import { ArtworkImage } from "./src/components/ArtworkComponents";
 
@@ -1325,114 +1324,66 @@ export default function App() {
     }
   }, []);
 
-  // Qualified listening statistics.
-  const listeningRef = useRef(createListeningSession());
-
+  // Native queue changes remain independent of analytics.
   useEffect(() => {
     const sub = TrackPlayer.addEventListener(
       Event.PlaybackActiveTrackChanged,
       () => {
         refreshQueue();
         setAb({ a: null, b: null });
-
-        listeningRef.current = createListeningSession();
       },
     );
 
     return () => sub.remove();
   }, [refreshQueue]);
 
+  // Consume service-owned listening samples.
   useEffect(() => {
-    if (!storageReady) {
-      return;
-    }
+    if (!storageReady) return;
 
-    let busy = false;
-    let cancelled = false;
+    return listeningChannel.subscribe(result => {
+      if (!storageReadyRef.current) return;
 
-    const timer = setInterval(async () => {
-      if (busy || cancelled) {
+      const id = result.session.id;
+      const timestamp = result.session.sampledAt;
+
+      if (!id || !Number.isFinite(timestamp)) {
         return;
       }
 
-      busy = true;
+      if (result.elapsedSeconds > 0 || result.qualified) {
+        const previous = listeningHistoryRef.current;
 
-      try {
-        const session = listeningRef.current;
-        const track = await TrackPlayer.getActiveTrack();
-        const state = await TrackPlayer.getPlaybackState();
-        const progress = await TrackPlayer.getProgress();
-        const confirmed = await TrackPlayer.getActiveTrack();
-
-        if (
-          cancelled ||
-          session !== listeningRef.current ||
-          !track?.id ||
-          String(track.id) !== String(confirmed?.id)
-        ) {
-          return;
-        }
-
-        const id = String(track.id);
-        const position = Number(progress.position);
-
-        if (!Number.isFinite(position)) {
-          return;
-        }
-
-        const result = sampleListening(session, {
-          id,
-          position,
-          duration: Number(progress.duration),
-          playing: state.state === State.Playing,
-          rate: stateRef.current.settings?.speed || 1,
-          now: Date.now(),
+        const next = recordListening(previous, {
+          elapsedSeconds: result.elapsedSeconds,
+          qualified: result.qualified,
+          now: timestamp,
         });
 
-        listeningRef.current = result.session;
-
-        if (result.elapsedSeconds > 0 || result.qualified) {
-          const previous = listeningHistoryRef.current;
-
-          const next = recordListening(previous, {
-            elapsedSeconds: result.elapsedSeconds,
-            qualified: result.qualified,
-            now: result.session.sampledAt,
-          });
-
-          if (next !== previous) {
-            listeningHistoryRef.current = next;
-            historyDirtyRef.current = true;
-          }
+        if (next !== previous) {
+          listeningHistoryRef.current = next;
+          historyDirtyRef.current = true;
         }
-
-        if (result.qualified) {
-
-          setCounts((c) => ({
-            ...c,
-            [id]: (c[id] || 0) + 1,
-          }));
-
-          setRecent((r) =>
-            [id, ...r.filter((x) => x !== id)].slice(0, 100),
-          );
-
-          setLastPlayedAt((m) => ({
-            ...m,
-            [id]: Date.now(),
-          }));
-        }
-      } catch (error) {
-        // Playback may be temporarily unavailable.
-      } finally {
-        busy = false;
       }
-    }, 1000);
 
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
+      if (result.qualified) {
+        setCounts(previous => ({
+          ...previous,
+          [id]: (previous[id] || 0) + 1,
+        }));
+
+        setRecent(previous =>
+          [id, ...previous.filter(
+            item => item !== id,
+          )].slice(0, 100),
+        );
+
+        setLastPlayedAt(previous => ({
+          ...previous,
+          [id]: timestamp,
+        }));
+      }
+    });
   }, [storageReady]);
 
   // Flush listening history independently of UI state.
