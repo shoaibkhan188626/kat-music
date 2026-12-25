@@ -1388,16 +1388,40 @@ export default function App() {
 
   const togglePlay = async () => {
     haptic();
-    if (!current) {
-      if (allTracks.length) {
-        playList(sortedTracks(allTracks), 0);
+
+    try {
+      const needsQueue = await runPlaybackOperation(
+        "togglePlay",
+        async () => {
+          await setupPlayer();
+
+          const queue = await TrackPlayer.getQueue();
+
+          if (!queue.length) {
+            return true;
+          }
+
+          const state = await TrackPlayer.getPlaybackState();
+
+          if (
+            state.state === State.Playing ||
+            state.state === State.Buffering
+          ) {
+            await TrackPlayer.pause();
+          } else {
+            await TrackPlayer.play();
+          }
+
+          return false;
+        },
+      );
+
+      if (needsQueue && allTracks.length) {
+        await playList(sortedTracks(allTracks), 0);
       }
-      return;
-    }
-    if (playing) {
-      await TrackPlayer.pause();
-    } else {
-      await TrackPlayer.play();
+    } catch (error) {
+      console.warn("[Aurelia] Play/pause failed", error);
+      toast("Unable to change playback state");
     }
   };
 
