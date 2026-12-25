@@ -7,6 +7,7 @@ import {
 import AccentPicker from "./src/components/AccentPicker";
 import SoundStudio from "./src/components/SoundStudio";
 import PlaylistManager from "./src/components/PlaylistManager";
+import ListeningInsights from "./src/components/ListeningInsights";
 
 import {
   buildSmartPlaylists,
@@ -4111,59 +4112,21 @@ export default function App() {
   );
 
   const renderStats = () => (
-    <Modal
+    <ListeningInsights
       visible={showStats}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={() => setShowStats(false)}
-    >
-      <View style={[styles.screen, { backgroundColor: t.bg }]}>
-        <View style={styles.header}>
-          <Pressable onPress={() => setShowStats(false)} style={styles.iconBtn}>
-            <Icon name="back" size={26} color={t.text} />
-          </Pressable>
-          <Text style={[styles.headerTitle, { color: t.text }]}>
-            Your library
-          </Text>
-        </View>
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-          <View style={styles.statGrid}>
-            {[
-              ["Songs", stats.songs],
-              ["Albums", stats.albums],
-              ["Artists", stats.artists],
-              ["Favourites", stats.favs],
-              ["Playlists", stats.playlists],
-              ["Total plays", stats.totalPlays],
-              ["Lossless", stats.lossless],
-              ["Possible duplicates", stats.dupes],
-            ].map(([label, value]) => (
-              <View
-                key={label}
-                style={[styles.statCard, { backgroundColor: t.card }]}
-              >
-                <Text style={[styles.statValue, { color: t.text }]}>
-                  {value}
-                </Text>
-                <Text style={{ color: t.dim }}>{label}</Text>
-              </View>
-            ))}
-          </View>
-          <Text style={[styles.section, { color: t.dim }]}>COLLECTION</Text>
-          <Text style={{ color: t.text, lineHeight: 24 }}>
-            Total duration: {fmtDur(stats.duration)}
-            {"\n"}
-            Total size: {fmtSize(stats.size)}
-            {"\n"}
-            {stats.topTrack
-              ? `Most played: ${stats.topTrack.title} (${stats.topPlays} plays)\n`
-              : ""}
-            {stats.topArtist ? `Top artist: ${stats.topArtist}` : ""}
-          </Text>
-        </ScrollView>
-      </View>
-    </Modal>
+      theme={t}
+      historyRef={listeningHistoryRef}
+      tracks={allTracks}
+      counts={counts}
+      lastPlayedAt={lastPlayedAt}
+      stats={stats}
+      storageReady={storageReady}
+      onClose={() => setShowStats(false)}
+      onPlay={(list, track) => {
+        setShowStats(false);
+        playTrackIn(list, track);
+      }}
+    />
   );
 
   const renderSearch = () => {
