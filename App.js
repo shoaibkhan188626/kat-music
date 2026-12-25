@@ -495,7 +495,14 @@ export default function App() {
   ]);
 
 
+  const scanBusyRef = useRef(false);
+
   const scan = useCallback(async () => {
+    if (scanBusyRef.current) {
+      return;
+    }
+
+    scanBusyRef.current = true;
     setLoading(true);
     try {
       const perm =
@@ -516,16 +523,23 @@ export default function App() {
       }
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
         setDenied(true);
-        setLoading(false);
         return;
       }
       setDenied(false);
       const list = await KatLibrary.scan();
-      setTracks(list || []);
-    } catch (e) {
+
+      if (!Array.isArray(list)) {
+        throw new Error("Invalid native library scan result");
+      }
+
+      setTracks(list);
+    } catch (error) {
+      console.warn("[Aurelia] Library scan failed", error);
       toast("Library scan failed");
+    } finally {
+      scanBusyRef.current = false;
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
   // init
