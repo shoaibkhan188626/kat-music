@@ -1248,7 +1248,7 @@ export default function App() {
       if (
         saving ||
         cancelled ||
-        (restoringRef.current || isPlaybackBusy())
+        ((restoringRef.current || isPlaybackBusy()) || isPlaybackBusy())
       ) {
         return;
       }
@@ -1268,7 +1268,7 @@ export default function App() {
 
         if (
           cancelled ||
-          (restoringRef.current || isPlaybackBusy()) ||
+          ((restoringRef.current || isPlaybackBusy()) || isPlaybackBusy()) ||
           !confirmed?.id ||
           String(track.id) !== String(confirmed.id)
         ) {
