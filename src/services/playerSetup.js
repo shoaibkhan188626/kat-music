@@ -1,15 +1,26 @@
 import TrackPlayer, { AppKilledPlaybackBehavior, Capability } from "react-native-track-player";
 
 let playerReady = false;
-async function setupPlayer() {
-  if (playerReady) {
-    return;
+let nativeReady = false;
+let setupPromise = null;
+
+async function initializePlayer() {
+  if (!nativeReady) {
+    try {
+      await TrackPlayer.setupPlayer({
+        autoHandleInterruptions: true,
+      });
+    } catch (error) {
+      const code = String(error?.code || "");
+
+      if (code !== "player_already_initialized") {
+        throw error;
+      }
+    }
+
+    nativeReady = true;
   }
-  try {
-    await TrackPlayer.setupPlayer({ autoHandleInterruptions: true });
-  } catch (e) {
-    /* already setup */
-  }
+
   await TrackPlayer.updateOptions({
     android: {
       appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
@@ -39,6 +50,34 @@ async function setupPlayer() {
     ],
   });
   playerReady = true;
+}
+
+function setupPlayer() {
+  if (playerReady) {
+    return Promise.resolve();
+  }
+
+  if (setupPromise) {
+    return setupPromise;
+  }
+
+  setupPromise = Promise.resolve()
+    .then(initializePlayer)
+    .catch(error => {
+      playerReady = false;
+
+      console.warn(
+        "[Aurelia] Player initialization failed",
+        error,
+      );
+
+      throw error;
+    })
+    .finally(() => {
+      setupPromise = null;
+    });
+
+  return setupPromise;
 }
 
 export { setupPlayer };
