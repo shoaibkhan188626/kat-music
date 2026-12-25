@@ -7,6 +7,8 @@ import { fmt, fmtSize, fmtDur, extOf, isLossless } from "./src/utils/formatters"
 
 import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, DIAL_SIZE, NAV, THEMES } from "./src/theme/tokens";
 
+import { setupPlayer } from "./src/services/playerSetup";
+
 import React, {
   useCallback,
   useEffect,
@@ -42,8 +44,6 @@ import {
   View,
 } from "react-native";
 import TrackPlayer, {
-  AppKilledPlaybackBehavior,
-  Capability,
   Event,
   RepeatMode,
   State,
@@ -96,47 +96,6 @@ const SORTS = [
   ["dateAdded", "Date added"],
   ["size", "File size"],
 ];
-
-let playerReady = false;
-async function setupPlayer() {
-  if (playerReady) {
-    return;
-  }
-  try {
-    await TrackPlayer.setupPlayer({ autoHandleInterruptions: true });
-  } catch (e) {
-    /* already setup */
-  }
-  await TrackPlayer.updateOptions({
-    android: {
-      appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
-    },
-    capabilities: [
-      Capability.Play,
-      Capability.Pause,
-      Capability.SkipToNext,
-      Capability.SkipToPrevious,
-      Capability.SeekTo,
-      Capability.Stop,
-      Capability.JumpForward,
-      Capability.JumpBackward,
-    ],
-    compactCapabilities: [
-      Capability.Play,
-      Capability.Pause,
-      Capability.SkipToNext,
-    ],
-    progressUpdateEventInterval: 1,
-    notificationCapabilities: [
-      Capability.Play,
-      Capability.Pause,
-      Capability.SkipToNext,
-      Capability.SkipToPrevious,
-      Capability.SeekTo,
-    ],
-  });
-  playerReady = true;
-}
 
 // ---- Stable (module-level) animated components ----
 // Defined OUTSIDE App so React never remounts them on App re-renders.
