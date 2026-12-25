@@ -22,15 +22,15 @@ Player stays dark in both themes; dark/light toggle in header + Settings.
 - Background playback + notification/lock-screen controls (react-native-track-player)
 - Full player: swipe down to close, swipe left/right next/previous, double-tap artwork
   favourite, long-press details, seek, volume, shuffle, repeat (off/queue/track),
-  playback speed 0.5–2x, sleep timer with fade-out, A-B repeat, animated visualizer
-  (bars/wave/circle), signal-path pill (format/lossless/duration/size/year)
+  playback speed 0.5–2x, sleep timer with fade-out, A-B repeat, animated waveform
+  (on/off), codec badge; extra actions under the player gear button
 - Mini-player with swipe gestures and progress
 - Queue management: play next, add, move up/down, remove with Undo, clear, M3U export
 - Playlists: create/rename/delete, add from any track, M3U export to Downloads
 - Lyrics from sidecar .lrc/.txt next to the song
 - Continue Listening, resume queue+position paused (no autoplay unless enabled)
-- Settings: dark/light toggle (also in header), compact rows, haptics, visualizer
-  style, speed, rescan, import, clear history
+- Settings: dark/light toggle (also in header), compact rows, haptics, waveform
+  animation, speed, rescan, import, clear history
 - Listening stats + library health (duplicates, lossless count)
 - No internet permission, no account, no ads. English UI, system toast.
 
