@@ -25,6 +25,8 @@ import {
   clampQueueIndex,
 } from "./src/features/playback/queueUtils";
 
+import { calculateStatistics } from "./src/features/insights/statistics";
+
 import React, {
   useCallback,
   useEffect,
@@ -2053,44 +2055,17 @@ export default function App() {
       toast("Unable to change playback speed");
     });
 
-  const stats = useMemo(() => {
-    const totalPlays = Object.values(counts).reduce((a, b) => a + b, 0);
-    const topId = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-    const artistPlays = {};
-    Object.entries(counts).forEach(([id, c]) => {
-      const tr = byId[id];
-      if (tr) {
-        artistPlays[tr.artist] = (artistPlays[tr.artist] || 0) + c;
-      }
-    });
-    const topArtist = Object.entries(artistPlays).sort(
-      (a, b) => b[1] - a[1],
-    )[0];
-    const seen = {};
-    let dupes = 0;
-    allTracks.forEach((x) => {
-      const k = `${x.title}|${x.artist}`.toLowerCase();
-      if (seen[k]) {
-        dupes++;
-      }
-      seen[k] = 1;
-    });
-    return {
-      songs: allTracks.length,
-      albums: groups.Albums.length,
-      artists: groups.Artists.length,
-      duration: allTracks.reduce((a, x) => a + (x.duration || 0), 0),
-      size: allTracks.reduce((a, x) => a + (x.size || 0), 0),
-      favs: favs.length,
-      playlists: playlists.length,
-      totalPlays,
-      topTrack: topId ? byId[topId[0]] : null,
-      topPlays: topId ? topId[1] : 0,
-      topArtist: topArtist ? topArtist[0] : null,
-      dupes,
-      lossless: allTracks.filter(isLossless).length,
-    };
-  }, [allTracks, groups, counts, byId, favs, playlists]);
+  const stats = useMemo(
+    () => calculateStatistics({
+      allTracks,
+      groups,
+      counts,
+      byId,
+      favs,
+      playlists,
+    }),
+    [allTracks, groups, counts, byId, favs, playlists],
+  );
 
   const Empty = ({ title, sub, actionLabel, onAction }) => (
     <View style={styles.empty}>
