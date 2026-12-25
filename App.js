@@ -1019,7 +1019,13 @@ export default function App() {
     restoringRef.current = true;
 
     const restore = async () => {
+      let restorationStarted = false;
+
       try {
+        if (restoredRef.current) {
+          return;
+        }
+
         await setupPlayer();
 
         const existingQueue = await TrackPlayer.getQueue();
@@ -1032,7 +1038,10 @@ export default function App() {
 
         const savedId = String(continueTrack.track.id);
         const ids = (
-          continueTrack.queueIds || [savedId]
+          Array.isArray(continueTrack.queueIds) &&
+          continueTrack.queueIds.length
+            ? continueTrack.queueIds
+            : [savedId]
         ).map(String);
 
         const list = ids.map((id) => byId[id]).filter(Boolean);
@@ -1045,7 +1054,15 @@ export default function App() {
           return;
         }
 
-        await TrackPlayer.add(list.map(toPlayerTrack));
+        const playable = list.map(toPlayerTrack);
+
+        if (playable.some((track) => !track.url)) {
+          throw new Error("Invalid restored audio source");
+        }
+
+        restorationStarted = true;
+
+        await TrackPlayer.add(playable);
         await TrackPlayer.skip(index);
 
         const position = Number(continueTrack.position);
@@ -1072,6 +1089,21 @@ export default function App() {
         await refreshQueue();
       } catch (error) {
         console.warn("[Aurelia] Playback restoration failed", error);
+
+        restoredRef.current = false;
+
+        if (restorationStarted) {
+          try {
+            await TrackPlayer.reset();
+          } catch (cleanupError) {
+            console.warn(
+              "[Aurelia] Restoration cleanup failed",
+              cleanupError,
+            );
+          }
+        }
+
+        await refreshQueue();
       } finally {
         restoringRef.current = false;
       }
