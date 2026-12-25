@@ -2877,27 +2877,25 @@ export default function App() {
         style={[
           styles.mini,
           {
-            backgroundColor: dark
-              ? "rgba(18,22,29,0.78)"
-              : "rgba(255,253,248,0.82)",
-            borderColor: dark
-              ? "rgba(255,255,255,0.16)"
-              : "rgba(23,21,18,0.12)",
+            backgroundColor: t.card,
+            borderColor: t.line,
             shadowColor: "#000",
-            shadowOpacity: dark ? 0.55 : 0.18,
-            shadowRadius: 18,
-            shadowOffset: { width: 0, height: 8 },
-            elevation: 12,
+            shadowOpacity: dark ? 0.28 : 0.12,
+            shadowRadius: 12,
+            shadowOffset: { width: 0, height: 4 },
+            elevation: 6,
           },
         ]}
         {...miniPan.panHandlers}
       >
-        <View pointerEvents="none" style={styles.miniGlassHighlight} />
+
         <MiniProgress
           durationFallback={current.duration}
           accentColor={t.primary}
         />
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open now playing: ${current.title}`}
           onPress={openPlayer}
           style={{
             flexDirection: "row",
@@ -2927,15 +2925,24 @@ export default function App() {
           </View>
         </Pressable>
         <Pressable
-          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Previous track"
           onPress={() => previousPressed()}
           style={styles.miniCtrl}
         >
           <Icon name="prev" size={24} color={t.text} />
         </Pressable>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={playing ? "Pause" : "Play"}
           onPress={togglePlay}
-          style={[styles.miniPlay, { backgroundColor: t.primary }]}
+          style={({ pressed }) => [
+            styles.miniPlay,
+            {
+              backgroundColor: t.primary,
+              opacity: pressed ? 0.75 : 1,
+            },
+          ]}
         >
           <Icon
             name={playing ? "pause" : "play"}
@@ -2944,7 +2951,8 @@ export default function App() {
           />
         </Pressable>
         <Pressable
-          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Next track"
           onPress={() => skipNext()}
           style={styles.miniCtrl}
         >
@@ -4232,37 +4240,30 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   mini: {
-    height: 68,
+    minHeight: 76,
     flexDirection: "row",
     alignItems: "center",
-    marginHorizontal: 12,
+    marginHorizontal: 10,
     marginBottom: 8,
-    paddingHorizontal: 10,
-    borderRadius: 22,
-    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  miniGlassHighlight: {
-    position: "absolute",
-    top: 0,
-    left: 14,
-    right: 14,
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.22)",
-  },
+
   miniCtrl: {
-    width: 40,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  miniArt: { width: 44, height: 44, borderRadius: 10 },
+  miniArt: { width: 52, height: 52, borderRadius: 9 },
   miniPlay: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: CORAL,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
   },
