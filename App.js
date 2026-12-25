@@ -854,20 +854,7 @@ export default function App() {
     imported,
     persist,
   ]);
-  useEffect(() => {
-    const id = setTimeout(persist, 400);
-    return () => clearTimeout(id);
-  }, [
-    favs,
-    playlists,
-    counts,
-    recent,
-    lastPlayedAt,
-    settings,
-    dark,
-    imported,
-    persist,
-  ]);
+
 
   const scan = useCallback(async () => {
     setLoading(true);
