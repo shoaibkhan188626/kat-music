@@ -1220,36 +1220,94 @@ export default function App() {
     };
   }, [storageReady]);
 
+  // Persist consistent native playback snapshots.
   useEffect(() => {
+    if (!storageReady) {
+      return;
+    }
+
+    let saving = false;
+    let cancelled = false;
+
     const save = async () => {
-      if (!current) {
+      if (
+        saving ||
+        cancelled ||
+        restoringRef.current
+      ) {
         return;
       }
-      const q = await TrackPlayer.getQueue().catch(() => []);
-      const pos = (
-        await TrackPlayer.getProgress().catch(() => ({ position: 0 }))
-      ).position;
-      AsyncStorage.setItem(
-        "kat.resume",
-        JSON.stringify({
-          track: { id: String(current.id) },
-          position: pos,
-          queueIds: q.map((x) => String(x.id)),
-        }),
-      ).catch(() => {});
-    };
-    const id = setInterval(save, 5000);
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s !== "active") {
-        save();
+
+      saving = true;
+
+      try {
+        const track = await TrackPlayer.getActiveTrack();
+
+        if (!track?.id) {
+          return;
+        }
+
+        const queue = await TrackPlayer.getQueue();
+        const progress = await TrackPlayer.getProgress();
+        const confirmed = await TrackPlayer.getActiveTrack();
+
+        if (
+          cancelled ||
+          restoringRef.current ||
+          !confirmed?.id ||
+          String(track.id) !== String(confirmed.id)
+        ) {
+          return;
+        }
+
+        const id = String(track.id);
+        const queueIds = queue.map((item) => String(item.id));
+        const position = Number(progress.position);
+
+        if (
+          !queueIds.includes(id) ||
+          !Number.isFinite(position) ||
+          position < 0
+        ) {
+          return;
+        }
+
+        const snapshot = {
+          version: 1,
+          track: { id },
+          position,
+          queueIds,
+          savedAt: Date.now(),
+        };
+
+        await AsyncStorage.setItem(
+          "kat.resume",
+          JSON.stringify(snapshot),
+        );
+      } catch (error) {
+        console.warn("[Aurelia] Resume snapshot failed", error);
+      } finally {
+        saving = false;
       }
-    });
-    return () => {
-      clearInterval(id);
-      sub.remove();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current && current.id]);
+
+    const timer = setInterval(save, 5000);
+
+    const subscription = AppState.addEventListener(
+      "change",
+      (state) => {
+        if (state !== "active") {
+          save();
+        }
+      },
+    );
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [storageReady]);
 
   // A-B repeat + sleep fade
   useEffect(() => {
