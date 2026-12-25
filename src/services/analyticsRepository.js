@@ -188,12 +188,21 @@ export function createAnalyticsRepository(
 
   const listeners = new Set();
 
+  function reportListenerError(error) {
+    try {
+      onError(error);
+    } catch {
+      // A diagnostic observer must never prevent
+      // a qualified play from being persisted.
+    }
+  }
+
   function notify() {
     for (const listener of [...listeners]) {
       try {
         listener(snapshot);
       } catch (error) {
-        onError(error);
+        reportListenerError(error);
       }
     }
   }
@@ -327,7 +336,7 @@ export function createAnalyticsRepository(
         try {
           listener(snapshot);
         } catch (error) {
-          onError(error);
+          reportListenerError(error);
         }
       }
 

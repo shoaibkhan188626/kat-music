@@ -30,6 +30,10 @@ export function createBackgroundListening({
     try {
       const track = await player.getActiveTrack();
 
+      if (!enabled || expected !== generation) {
+        return false;
+      }
+
       if (track?.id == null) {
         reset();
         return false;
@@ -69,8 +73,21 @@ export function createBackgroundListening({
 
       return true;
     } catch (error) {
-      reset();
-      onError(error);
+      if (enabled && expected === generation) {
+        // A transient native failure must not turn an
+        // already-qualified play into a second play.
+        session = {
+          ...session,
+          playing: false,
+        };
+
+        try {
+          onError(error);
+        } catch {
+          // Diagnostics must not break sampling.
+        }
+      }
+
       return false;
     } finally {
       pending = false;

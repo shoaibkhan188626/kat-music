@@ -334,7 +334,9 @@ export default function App() {
     setEqBusy(true);
 
     clearTimeout(eqRetryTimerRef.current);
+    eqRetryTimerRef.current = null;
     eqRetryBudgetRef.current.reset();
+    eqRestoreKeyRef.current = null;
 
     const request = ++eqRequestRef.current;
     const session = audioSessionRef.current;
@@ -342,7 +344,13 @@ export default function App() {
     try {
       await equalizer.applyPreset(preset, session);
 
-      if (request !== eqRequestRef.current) {
+      if (
+        request !== eqRequestRef.current ||
+        !sameAudioSession(
+          session,
+          audioSessionRef.current,
+        )
+      ) {
         return;
       }
 
@@ -362,6 +370,10 @@ export default function App() {
       toast(`EQ: ${getPresetLabel(preset)}`);
     } catch (error) {
       console.warn("[Aurelia] Equalizer preset failed", error);
+
+      eqRestoreKeyRef.current = null;
+      setEqState(null);
+
       toast("Unable to apply equalizer preset");
     } finally {
       if (request === eqRequestRef.current) {
@@ -371,7 +383,10 @@ export default function App() {
     }
   };
 
-  const runStudioOperation = async operation => {
+  const runStudioOperation = async (
+    operation,
+    { readOnly = false } = {},
+  ) => {
     if (
       eqBusyRef.current ||
       !storageReadyRef.current ||
@@ -383,8 +398,12 @@ export default function App() {
     eqBusyRef.current = true;
     setEqBusy(true);
 
-    clearTimeout(eqRetryTimerRef.current);
-    eqRetryBudgetRef.current.reset();
+    if (!readOnly) {
+      clearTimeout(eqRetryTimerRef.current);
+      eqRetryTimerRef.current = null;
+      eqRetryBudgetRef.current.reset();
+      eqRestoreKeyRef.current = null;
+    }
 
     const session = audioSessionRef.current;
 
@@ -405,8 +424,17 @@ export default function App() {
 
   const loadStudio = () =>
     runStudioOperation(async session => {
-      setEqState(await customEqualizer.read(session));
-    });
+      const state = await customEqualizer.read(session);
+
+      if (
+        sameAudioSession(
+          session,
+          audioSessionRef.current,
+        )
+      ) {
+        setEqState(state);
+      }
+    }, { readOnly: true });
 
   const selectStudioPreset = preset =>
     runStudioOperation(async session => {
