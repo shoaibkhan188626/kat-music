@@ -545,6 +545,7 @@ export default function App() {
   const [queue, setQueue] = useState([]);
   const [repeat, setRepeat] = useState(RepeatMode.Off);
   const [shuffled, setShuffled] = useState(false);
+  const shuffledRef = useRef(false);
   const volumeRef = useRef(1); // sleep-timer fade restore (no volume bar in player)
   const [sleepMin, setSleepMin] = useState(0);
   const [ab, setAb] = useState({ a: null, b: null });
@@ -1368,6 +1369,8 @@ export default function App() {
         () => {},
       );
       await TrackPlayer.play();
+      shuffledRef.current = false;
+      originalQueueRef.current = [];
       setShuffled(false);
       refreshQueue();
       if (shouldOpenPlayer) {
@@ -1848,8 +1851,9 @@ export default function App() {
       }
 
       let target;
+      const wasShuffled = shuffledRef.current;
 
-      if (!shuffled) {
+      if (!wasShuffled) {
         originalQueueRef.current = [...ids];
 
         target = [
@@ -1886,13 +1890,14 @@ export default function App() {
         }
       }
 
-      setShuffled(!shuffled);
+      shuffledRef.current = !wasShuffled;
+      setShuffled(shuffledRef.current);
 
-      if (shuffled) {
+      if (wasShuffled) {
         originalQueueRef.current = [];
       }
 
-      toast(shuffled ? "Shuffle off" : "Shuffle on");
+      toast(wasShuffled ? "Shuffle off" : "Shuffle on");
     } catch (error) {
       console.warn("[Aurelia] Shuffle failed", error);
       toast("Could not reorder playback queue");
