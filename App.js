@@ -1306,13 +1306,6 @@ export default function App() {
       for (const file of results) {
         if (existing.has(file.uri)) {
           duplicates++;
-
-          if (file.fileCopyUri) {
-            await RNFS.unlink(
-              decodeURIComponent(file.fileCopyUri.replace(/^file:\/\//, "")),
-            ).catch(() => {});
-          }
-
           continue;
         }
 
