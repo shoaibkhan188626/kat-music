@@ -2,8 +2,11 @@ import React from "react";
 import { View, StyleSheet } from "react-native";
 import { useProgress } from "react-native-track-player";
 import { CORAL } from "../theme/tokens";
+import {
+  progressAccessibilityValue,
+} from "../utils/accessibility";
 
-// Isolated mini-player progress line (Animated, no layout per tick).
+// Isolated progress rendering, independent of the parent player.
 const MiniProgress = React.memo(({
   durationFallback,
   accentColor = CORAL,
@@ -19,7 +22,19 @@ const MiniProgress = React.memo(({
       : 0;
 
   return (
-    <View pointerEvents="none" style={styles.track}>
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Playback progress"
+      accessibilityValue={
+        progressAccessibilityValue(
+          progress.position,
+          duration,
+        )
+      }
+      pointerEvents="none"
+      style={styles.track}
+    >
       <View
         style={[
           styles.miniProgress,

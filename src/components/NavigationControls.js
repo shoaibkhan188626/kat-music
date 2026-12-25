@@ -1,4 +1,9 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
+import useReducedMotion from "../hooks/useReducedMotion";
+import {
+  MIN_TOUCH_TARGET,
+  iconAccessibilityLabel,
+} from "../utils/accessibility";
 import {
   Animated,
   Pressable,
@@ -12,20 +17,68 @@ import { NAV } from "../theme/tokens";
 import { alphaColor } from "../theme/colors";
 
 const GlassButton = React.memo(
-  ({ icon, iconSize = 24, iconColor = "#fff", style, onPress, children }) => {
+  ({
+    icon,
+    iconSize = 24,
+    iconColor = "#fff",
+    style,
+    onPress,
+    children,
+    accessibilityLabel,
+    accessibilityHint,
+    accessibilityState,
+    disabled = false,
+  }) => {
     const scale = useRef(new Animated.Value(1)).current;
-    const springTo = (v) =>
+    const reducedMotion = useReducedMotion();
+
+    useEffect(() => {
+      if (reducedMotion || disabled) {
+        scale.stopAnimation();
+        scale.setValue(1);
+      }
+
+      return () => scale.stopAnimation();
+    }, [reducedMotion, disabled, scale]);
+
+    const springTo = value => {
+      scale.stopAnimation();
+
+      if (reducedMotion || disabled) {
+        scale.setValue(1);
+        return;
+      }
+
       Animated.spring(scale, {
-        toValue: v,
+        toValue: value,
         useNativeDriver: true,
         tension: 180,
         friction: 12,
       }).start();
+    };
     return (
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          accessibilityLabel ||
+          iconAccessibilityLabel(icon)
+        }
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{
+          ...accessibilityState,
+          disabled,
+        }}
+        disabled={disabled}
         onPress={onPress}
         onPressIn={() => springTo(0.92)}
         onPressOut={() => springTo(1)}
+        style={{
+          minWidth: MIN_TOUCH_TARGET,
+          minHeight: MIN_TOUCH_TARGET,
+          alignItems: "center",
+          justifyContent: "center",
+          opacity: disabled ? 0.45 : 1,
+        }}
       >
         <Animated.View style={[style, { transform: [{ scale }] }]}>
           {children || <Icon name={icon} size={iconSize} color={iconColor} />}
@@ -43,7 +96,10 @@ const BottomNav = React.memo(({
   onSelect,
   style,
 }) => (
-  <View style={[styles.bottomNav, style]}>
+  <View
+    accessibilityRole="tablist"
+    style={[styles.bottomNav, style]}
+  >
     {NAV.map(([label, icon]) => {
       const selected = active === label;
       const foreground = selected ? accentColor : dim;
@@ -137,8 +193,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   navLabel: {
-    fontSize: 11,
-    letterSpacing: 0.15,
+    fontSize: 12,
+    letterSpacing: 0.1,
   },
 });
 

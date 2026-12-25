@@ -1,6 +1,10 @@
 import React, { useState, useRef } from "react";
 
 import {
+  adjustBrightnessValue,
+} from "../utils/accessibility";
+
+import {
   View,
   Text,
   TextInput,
@@ -116,7 +120,11 @@ export default function AccentPicker({
   const adjustBrightness = delta => {
     update({
       ...hsvRef.current,
-      v: Math.max(0, Math.min(1, hsvRef.current.v + delta)),
+      v: adjustBrightnessValue(
+        hsvRef.current.v,
+        delta >= 0 ? "increment" : "decrement",
+        Math.abs(delta),
+      ),
     });
   };
 
@@ -165,6 +173,8 @@ export default function AccentPicker({
       {expanded && (
         <View style={styles.body}>
           <View
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
             style={styles.wheel}
             onStartShouldSetResponder={() => true}
             onMoveShouldSetResponder={() => true}
@@ -234,7 +244,30 @@ export default function AccentPicker({
               <Text style={{ color: theme.text, fontSize: 24 }}>-</Text>
             </Pressable>
 
-            <View style={{ flex: 1, alignItems: "center" }}>
+            <View
+              accessible
+              accessibilityRole="adjustable"
+              accessibilityLabel="Accent colour brightness"
+              accessibilityValue={{
+                min: 0,
+                max: 100,
+                now: Math.round(hsv.v * 100),
+              }}
+              accessibilityActions={[
+                { name: "increment", label: "Increase brightness" },
+                { name: "decrement", label: "Decrease brightness" },
+              ]}
+              onAccessibilityAction={event => {
+                const action = event.nativeEvent.actionName;
+
+                if (action === "increment") {
+                  adjustBrightness(0.05);
+                } else if (action === "decrement") {
+                  adjustBrightness(-0.05);
+                }
+              }}
+              style={{ flex: 1, alignItems: "center" }}
+            >
               <Text style={{ color: theme.text, fontWeight: "700" }}>
                 {Math.round(hsv.v * 100)}%
               </Text>
@@ -271,7 +304,10 @@ export default function AccentPicker({
               <Pressable
                 key={color}
                 accessibilityRole="button"
-                accessibilityLabel={`Select ${color}`}
+                accessibilityLabel={`Select colour ${color}`}
+                accessibilityState={{
+                  selected: current === color,
+                }}
                 onPress={() => chooseHex(color)}
                 style={[
                   styles.preset,
@@ -326,6 +362,9 @@ export default function AccentPicker({
           <Pressable
             accessibilityRole="button"
             disabled={!normalizeHex(hex)}
+            accessibilityState={{
+              disabled: !normalizeHex(hex),
+            }}
             onPress={() => {
               const normalized = normalizeHex(hex);
 
@@ -436,9 +475,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   preset: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 2,
   },
   inputRow: {
@@ -466,7 +505,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   reset: {
-    minHeight: 44,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
   },
