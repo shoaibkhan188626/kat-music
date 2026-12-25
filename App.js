@@ -6,6 +6,14 @@ import {
 } from "./src/theme/colors";
 import AccentPicker from "./src/components/AccentPicker";
 import SoundStudio from "./src/components/SoundStudio";
+
+import {
+  migratePlaylists,
+  validatePlaylistName,
+  createPlaylistRecord,
+  renamePlaylist,
+  addPlaylistTracks,
+} from "./src/features/playlists/playlistEngine";
 import LyricsManager, {
   lyricsStore,
 } from "./src/components/LyricsManager";
@@ -1037,7 +1045,9 @@ export default function App() {
         }
 
         if (values[STORAGE_KEYS.PLAYLISTS] !== null) {
-          setPlaylists(values[STORAGE_KEYS.PLAYLISTS]);
+          setPlaylists(
+            migratePlaylists(values[STORAGE_KEYS.PLAYLISTS]),
+          );
         }
 
         if (values[STORAGE_KEYS.COUNTS] !== null) {
@@ -2093,14 +2103,29 @@ export default function App() {
               title: "New playlist",
               value: "",
               onSubmit: (name) => {
-                if (!name.trim()) {
+                if (!storageReadyRef.current) return;
+
+                const validation = validatePlaylistName(
+                  name,
+                  playlists,
+                );
+
+                if (!validation.valid) {
+                  toast(validation.error);
                   return;
                 }
-                setPlaylists((p) => [
-                  { id: String(Date.now()), name: name.trim(), ids: [id] },
-                  ...p,
-                ]);
-                toast("Playlist created");
+
+                const record = createPlaylistRecord(
+                  playlists,
+                  validation.name,
+                  [id],
+                );
+
+                setPlaylists(previous =>
+                  validatePlaylistName(record.name, previous).valid
+                    ? [record, ...previous]
+                    : previous,
+                );
               },
             }),
         },
@@ -2109,14 +2134,13 @@ export default function App() {
           icon: "queue",
           hint: `${pl.ids.length} songs`,
           onPress: () => {
-            setPlaylists((p) =>
-              p.map((x) =>
-                x.id === pl.id
-                  ? { ...x, ids: x.ids.includes(id) ? x.ids : [...x.ids, id] }
-                  : x,
-              ),
+            if (!storageReadyRef.current) return;
+
+            const now = Date.now();
+
+            setPlaylists(previous =>
+              addPlaylistTracks(previous, pl.id, [id], now),
             );
-            toast(`Added to ${pl.name}`);
           },
         })),
       ],
@@ -2128,13 +2152,28 @@ export default function App() {
       title: "New playlist",
       value: "",
       onSubmit: (name) => {
-        if (!name.trim()) {
+        if (!storageReadyRef.current) return;
+
+        const validation = validatePlaylistName(
+          name,
+          playlists,
+        );
+
+        if (!validation.valid) {
+          toast(validation.error);
           return;
         }
-        setPlaylists((p) => [
-          { id: String(Date.now()), name: name.trim(), ids: [] },
-          ...p,
-        ]);
+
+        const record = createPlaylistRecord(
+          playlists,
+          validation.name,
+        );
+
+        setPlaylists(previous =>
+          validatePlaylistName(record.name, previous).valid
+            ? [record, ...previous]
+            : previous,
+        );
       },
     });
 
@@ -2633,15 +2672,37 @@ export default function App() {
                           setPrompt({
                             title: "Rename playlist",
                             value: item.name,
-                            onSubmit: (name) =>
-                              name.trim() &&
-                              setPlaylists((p) =>
-                                p.map((x) =>
-                                  x.id === item.id
-                                    ? { ...x, name: name.trim() }
-                                    : x,
-                                ),
-                              ),
+                            onSubmit: (name) => {
+                              if (!storageReadyRef.current) return;
+
+                              const validation = validatePlaylistName(
+                                name,
+                                playlists,
+                                item.id,
+                              );
+
+                              if (!validation.valid) {
+                                toast(validation.error);
+                                return;
+                              }
+
+                              const now = Date.now();
+
+                              setPlaylists(previous =>
+                                validatePlaylistName(
+                                  validation.name,
+                                  previous,
+                                  item.id,
+                                ).valid
+                                  ? renamePlaylist(
+                                      previous,
+                                      item.id,
+                                      validation.name,
+                                      now,
+                                    )
+                                  : previous,
+                              );
+                            },
                           }),
                       },
                       {
