@@ -42,12 +42,28 @@ const BauhausPlayerDial = React.memo(
     onArtworkLongPress,
 
   }) => {
-    const progress = useProgress(200);
-    const dur = progress.duration || durationFallback || 0;
+    // D06-C4: progress tick consumed in leaf components (ring/seek bar),
+    // not here, so the dial does not re-render 5x/s.
     const [scrubRatio, setScrubRatio] = useState(null);
     const pendingRef = useRef(null); // {targetSec, until} after a committed seek
-    const durRef = useRef(dur);
-    durRef.current = dur;
+    const durRef = useRef(durationFallback || 0);
+    const posRef=useRef(null);
+    const onProgress = useCallback((position, duration) => {
+      if (duration) durRef.current = duration;
+      if (posRef.current !== position) {
+        posRef.current = position;
+      }
+      const pending = pendingRef.current;
+      if (
+        pending &&
+        pending.committed &&
+        (Math.abs(position - pending.targetSec) < 1.5 ||
+          Date.now() > pending.until)
+      ) {
+        pendingRef.current = null;
+        setScrubRatio(null);
+      }
+    }, []);
 
     const seekTrackRef = useRef(trackId);
     seekTrackRef.current = trackId;
@@ -57,19 +73,6 @@ const BauhausPlayerDial = React.memo(
       pendingRef.current = null;
       setScrubRatio(null);
     }, [trackId]);
-
-    useEffect(() => {
-      const pending = pendingRef.current;
-      if (
-        pending &&
-        pending.committed &&
-        (Math.abs(progress.position - pending.targetSec) < 1.5 ||
-          Date.now() > pending.until)
-      ) {
-        pendingRef.current = null;
-        setScrubRatio(null);
-      }
-    }, [progress.position]);
 
     const onSeek = useCallback((ratio, phase) => {
       if (phase === "move") {
@@ -162,32 +165,26 @@ const BauhausPlayerDial = React.memo(
       }
     }, []);
 
-    const ratio =
-      scrubRatio !== null
-        ? scrubRatio
-        : dur
-        ? Math.min(1, progress.position / dur)
-        : 0;
-
     const artSize = DIAL_SIZE - 40;
     return (
       <View style={{ alignSelf: "stretch", alignItems: "center" }}>
-        <BauhausProgressRing
-          size={DIAL_SIZE}
-          ratio={ratio}
+        <RingLeaf
           accent={accentColor}
-
+          scrubRatio={scrubRatio}
+          durationFallback={durationFallback}
+          playing={playing}
+          onProgress={onProgress}
         >
           <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
             <BauhausArtwork uri={artworkUri} size={artSize} />
           </Pressable>
-        </BauhausProgressRing>
+        </RingLeaf>
         <View style={styles.timeRow}>
           <PlayerWaveform playing={playing} enabled={waveform} />
         </View>
-        <LinearSeekBar
-          ratio={ratio}
-          duration={dur}
+        <SeekBarLeaf
+          scrubRatio={scrubRatio}
+          durationFallback={durationFallback}
           accent={accentColor}
           onSeek={onSeek}
         />
@@ -195,6 +192,53 @@ const BauhausPlayerDial = React.memo(
     );
   },
 );
+
+// Leaf progress consumer for the ring (D06-C4). In c4 mode the native
+// ring consumes progress itself; ratio prop keeps original SVG mode
+// working unchanged for A/B/A comparison.
+const RingLeaf = React.memo(({accent, scrubRatio, durationFallback, playing, onProgress, children}) => {
+  const progress = useProgress(200);
+  const dur = progress.duration || durationFallback || 0;
+  const ratio =
+    scrubRatio !== null && scrubRatio !== undefined
+      ? scrubRatio
+      : dur
+      ? Math.min(1, progress.position / dur)
+      : 0;
+  return (
+    <BauhausProgressRing
+      size={DIAL_SIZE}
+      ratio={ratio}
+      accent={accent}
+      ratioOverride={scrubRatio}
+      durationFallback={durationFallback}
+      playing={playing}
+      onProgress={onProgress}
+    >
+      {children}
+    </BauhausProgressRing>
+  );
+});
+
+// Leaf progress consumer for the linear seek bar (D06-C4).
+const SeekBarLeaf = React.memo(({scrubRatio, durationFallback, accent, onSeek}) => {
+  const progress = useProgress(200);
+  const dur = progress.duration || durationFallback || 0;
+  const ratio =
+    scrubRatio !== null && scrubRatio !== undefined
+      ? scrubRatio
+      : dur
+      ? Math.min(1, progress.position / dur)
+      : 0;
+  return (
+    <LinearSeekBar
+      ratio={ratio}
+      duration={dur}
+      accent={accent}
+      onSeek={onSeek}
+    />
+  );
+});
 
 const styles = StyleSheet.create({
   timeRow: {

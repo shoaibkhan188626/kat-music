@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef} from 'react';
-import {Animated, Easing, PanResponder, View} from 'react-native';
-import Svg, {Circle, Line} from 'react-native-svg';
+import {PanResponder, View} from 'react-native';
+import Svg, {Line} from 'react-native-svg';
+import NativeProgressRing from './NativeProgressRing';
 
 // Reusable Bauhaus watch-dial progress ring.
 //
@@ -25,11 +26,10 @@ import Svg, {Circle, Line} from 'react-native-svg';
 // Only touches that land on the annulus around the ring claim the gesture,
 // so taps/swipes on the centred content still belong to the parent.
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const RING_PAD = 8; // room outside the ring for the progress dot
 const SEEK_SLOP = 30; // how far from the ring a touch may land and still seek
 
-const clamp01 = v => Math.max(0, Math.min(1, v));
+const clamp01 = v => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
 
 const BauhausProgressRing = React.memo(({
   size,
@@ -39,30 +39,14 @@ const BauhausProgressRing = React.memo(({
   accent = '#E2001A',
   tickCount = 60,
   children,
+  ratioOverride,
+  durationFallback,
+  playing,
+  onProgress,
 }) => {
   const center = size / 2;
   const ringR = center - RING_PAD;
-  const circumference = 2 * Math.PI * ringR;
-
-  // Smooth the arc/dot between progress ticks: each new ratio animates
-  // linearly over roughly one tick interval instead of jumping.
-  const anim = useRef(new Animated.Value(clamp01(ratio || 0))).current;
   const scrubbingRef = useRef(false);
-  useEffect(() => {
-    const target = clamp01(ratio || 0);
-    if (scrubbingRef.current) {
-      anim.setValue(target);
-      return undefined;
-    }
-    const animRun = Animated.timing(anim, {
-      toValue: target,
-      duration: 260,
-      easing: Easing.linear,
-      useNativeDriver: false, // SVG strokeDashoffset is a JS-driven prop
-    });
-    animRun.start();
-    return () => animRun.stop();
-  }, [ratio, anim]);
 
   const ticks = useMemo(() => {
     const lines = [];
@@ -187,50 +171,17 @@ const BauhausProgressRing = React.memo(({
         height={size}
         style={{position: 'absolute', left: 0, top: 0}}>
         {ticks}
-        <AnimatedCircle
-          cx={center}
-          cy={center}
-          r={ringR}
-          fill="none"
-          stroke={accent}
-          strokeWidth={2.5}
-          strokeLinecap="butt"
-          strokeDasharray={`${circumference} ${circumference}`}
-          strokeDashoffset={anim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [circumference, 0],
-          })}
-          transform={`rotate(-90 ${center} ${center})`}
-        />
       </Svg>
-      {/* Red dot at the progress point, rotated around the dial centre. */}
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          width: size,
-          height: size,
-          transform: [{
-            rotate: anim.interpolate({
-              inputRange: [0, 1],
-              outputRange: ['0deg', '360deg'],
-            }),
-          }],
-        }}>
-        <View
-          style={{
-            position: 'absolute',
-            left: center - 5,
-            top: center - ringR - 5,
-            width: 10,
-            height: 10,
-            borderRadius: 5,
-            backgroundColor: accent,
-          }}
-        />
-      </Animated.View>
+      <NativeProgressRing
+        size={size}
+        ringR={ringR}
+        center={center}
+        accent={accent}
+        ratioOverride={ratioOverride}
+        durationFallback={durationFallback}
+        playing={playing}
+        onProgress={onProgress}
+      />
     </View>
   );
 });
