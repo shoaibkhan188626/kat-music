@@ -2321,7 +2321,20 @@ export default function App() {
                     <Pressable
                       onPress={() => runPlaybackOperation("queueEdit", async () => {
                         await TrackPlayer.reset();
-                        refreshQueue();
+
+                        shuffledRef.current = false;
+                        originalQueueRef.current = [];
+                        restoredRef.current = true;
+
+                        setShuffled(false);
+                        setUndo(null);
+                        setContinueTrack(null);
+
+                        await refreshQueue();
+
+                        await AsyncStorage.removeItem("kat.resume");
+
+                        toast("Playback queue cleared");
                       }).catch(() => toast("Queue operation failed"))}
                       style={styles.chipBtn}
                     >
