@@ -124,3 +124,5 @@ $RECYCLE.BIN/
 .claude/settings.local.json
 .cursor/cache/
 .aider*
+
+*.patch
