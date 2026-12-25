@@ -1360,21 +1360,51 @@ export default function App() {
       if (!list.length) {
         return;
       }
+      const playable = list.map(toPlayerTrack);
+
+      if (playable.some((track) => !track.url)) {
+        throw new Error("Playlist contains an invalid audio source");
+      }
+
+      const requestedIndex = Number(startIndex);
+
+      const safeIndex = Number.isFinite(requestedIndex)
+        ? Math.max(
+            0,
+            Math.min(
+              Math.trunc(requestedIndex),
+              playable.length - 1,
+            ),
+          )
+        : 0;
+
       skipDirection = 1;
-      await setupPlayer();
-      await TrackPlayer.reset();
-      await TrackPlayer.add(list.map(toPlayerTrack));
-      await TrackPlayer.skip(Math.min(startIndex, list.length - 1));
-      await TrackPlayer.setRate(stateRef.current.settings.speed || 1).catch(
-        () => {},
-      );
-      await TrackPlayer.play();
-      shuffledRef.current = false;
-      originalQueueRef.current = [];
-      setShuffled(false);
-      refreshQueue();
-      if (shouldOpenPlayer) {
-        openPlayer();
+
+      try {
+        await setupPlayer();
+        await TrackPlayer.reset();
+
+        shuffledRef.current = false;
+        originalQueueRef.current = [];
+        setShuffled(false);
+        setUndo(null);
+
+        await TrackPlayer.add(playable);
+        await TrackPlayer.skip(safeIndex);
+
+        await TrackPlayer.setRate(
+          stateRef.current.settings.speed || 1,
+        ).catch((error) => {
+          console.warn("[Aurelia] Playback speed failed", error);
+        });
+
+        await TrackPlayer.play();
+
+        if (shouldOpenPlayer) {
+          openPlayer();
+        }
+      } finally {
+        await refreshQueue();
       }
     }).catch(() => toast("Unable to start playback")),
     [refreshQueue, openPlayer],
