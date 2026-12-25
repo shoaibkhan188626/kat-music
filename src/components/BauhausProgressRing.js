@@ -26,7 +26,7 @@ import Svg, {Circle, Line} from 'react-native-svg';
 // so taps/swipes on the centred content still belong to the parent.
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const TICK_PAD = 18; // room outside the ring for tick marks + dot
+const RING_PAD = 8; // room outside the ring for the progress dot
 const SEEK_SLOP = 30; // how far from the ring a touch may land and still seek
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
@@ -41,7 +41,7 @@ const BauhausProgressRing = React.memo(({
   children,
 }) => {
   const center = size / 2;
-  const ringR = center - TICK_PAD;
+  const ringR = center - RING_PAD;
   const circumference = 2 * Math.PI * ringR;
 
   // Smooth the arc/dot between progress ticks: each new ratio animates
@@ -69,8 +69,9 @@ const BauhausProgressRing = React.memo(({
     for (let i = 0; i < tickCount; i++) {
       const major = i % 5 === 0;
       const a = (i / tickCount) * Math.PI * 2 - Math.PI / 2;
-      const r1 = ringR + 5;
-      const r2 = ringR + (major ? 16 : 11);
+      // Ticks sit just inside the progress arc.
+      const r1 = ringR - (major ? 13 : 9);
+      const r2 = ringR - 1;
       lines.push(
         <Line
           key={i}
@@ -179,20 +180,13 @@ const BauhausProgressRing = React.memo(({
       }}
       style={{width: size, height: size, alignItems: 'center', justifyContent: 'center'}}
       {...pan.panHandlers}>
+      {children}
       <Svg
         pointerEvents="none"
         width={size}
         height={size}
         style={{position: 'absolute', left: 0, top: 0}}>
         {ticks}
-        <Circle
-          cx={center}
-          cy={center}
-          r={ringR}
-          fill="none"
-          stroke="rgba(255,255,255,0.18)"
-          strokeWidth={1}
-        />
         <AnimatedCircle
           cx={center}
           cy={center}
@@ -237,7 +231,6 @@ const BauhausProgressRing = React.memo(({
           }}
         />
       </Animated.View>
-      {children}
     </View>
   );
 });

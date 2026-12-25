@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator, Alert, Animated, AppState, BackHandler, Dimensions, Easing, FlatList, Image,
-  Modal, NativeEventEmitter, NativeModules, PanResponder, PermissionsAndroid, Platform, Pressable,
+  Modal, NativeModules, PanResponder, PermissionsAndroid, Platform, Pressable,
   ScrollView, Share, StatusBar, StyleSheet, Switch, Text, TextInput,
   ToastAndroid, Vibration, View,
 } from 'react-native';
@@ -13,10 +13,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DocumentPicker from 'react-native-document-picker';
 import RNFS from 'react-native-fs';
 import Icon from './src/icons';
-import Svg, {Circle as SvgCircle, Path as SvgPath, Rect as SvgRect} from 'react-native-svg';
 import BauhausProgressRing from './src/components/BauhausProgressRing';
+import PlayerWaveform from './src/components/PlayerWaveform';
+import AmberArtwork from './src/components/AmberArtwork';
+import LineIcon from './src/components/LineIcons';
 
-const {KatLibrary, KatVisualizer, KatExtras} = NativeModules;
+const {KatLibrary, KatExtras} = NativeModules;
 let skipDirection = 1; // +1 next (slide from right), -1 previous (from left)
 const CORAL = '#7CE7C1'; // Aurelia mint accent — component sheet token --accent
 const GOLD_SOFT = 'rgba(124,231,193,0.12)';
@@ -28,7 +30,9 @@ const PLAYER_SHADE = '#000000';
 const BAUHAUS_RED = '#E2001A';
 const PLAYER_H = Dimensions.get('window').height;
 const PLAYER_W = Dimensions.get('window').width;
-const DIAL_SIZE = Math.min(PLAYER_W - 56, Math.max(260, PLAYER_H * 0.40), 380);
+const DIAL_SIZE = Math.min(PLAYER_W - 74, Math.max(230, PLAYER_H * 0.375), 340);
+// Label, icon and accent colour for the bottom navigation.
+const NAV = [['Home', 'home', '#F2C200'], ['Library', 'library', '#3B6BF0'], ['Search', 'search', '#E2001A'], ['Playlists', 'playlist', '#F2C200']];
 
 // shadcn/ui tokens (zinc): background / card / primary / muted / border, radius 0.625rem
 // Aurelia / Obsidian tokens from the three HTML designs (code.html, DeepSeek, kat-music.html)
@@ -101,110 +105,13 @@ const ArtworkImage = React.memo(({uri, style, iconSize = 22, fallbackBg = '#1519
   return <Image source={{uri}} fadeDuration={0} onError={() => setFailed(true)} style={style} />;
 });
 
-const Visualizer = React.memo(({playing, mode, onCycle}) => {
-  const N = 32;
-  const values = useRef(Array.from({length: N}, () => new Animated.Value(0.12))).current;
-  const current = useRef(Array(N).fill(0.12));
-  useEffect(() => {
-    const settle = () => values.forEach((v, i) => {
-      current.current[i] = 0.08;
-      Animated.timing(v, {toValue: 0.08, duration: 320, useNativeDriver: true}).start();
-    });
-    if (!playing || mode === 'off' || !KatVisualizer) { settle(); return undefined; }
-    let sub = null; let cancelled = false;
-    (async () => {
-      // Real FFT needs RECORD_AUDIO (Android Visualizer on output mix).
-      // Asked only when the player visualizer is actually on screen.
-      try {
-        const granted = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-          {title: 'Music visualizer', message: 'Kat Music uses audio analysis so the visualizer reacts to the song playing. Nothing is recorded or stored.', buttonPositive: 'Allow', buttonNegative: 'Not now'});
-        if (cancelled) { return; }
-        if (granted !== PermissionsAndroid.RESULTS.GRANTED) { settle(); return; }
-        const emitter = new NativeEventEmitter(KatVisualizer);
-        sub = emitter.addListener('KatFft', e => {
-          const bands = (e && e.bands) || [];
-          for (let i = 0; i < N; i++) {
-            const target = Math.max(0.06, Math.min(1, bands[i] || 0.06));
-            current.current[i] = target;
-            Animated.timing(values[i], {toValue: target, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true}).start();
-          }
-        });
-        await KatVisualizer.start();
-      } catch (e) { settle(); }
-    })();
-    return () => {
-      cancelled = true;
-      if (sub) { sub.remove(); }
-      if (KatVisualizer) { KatVisualizer.stop(); }
-    };
-  }, [playing, mode, values]);
-  if (mode === 'off') { return null; }
-  if (mode === 'circle') {
-    const R = 26;
-    return (
-      <Pressable onPress={onCycle} style={[styles.viz, {height: 64}]}>
-        <View style={{width: 64, height: 64}}>
-          {values.map((v, i) => {
-            const a = (i / N) * Math.PI * 2;
-            return (
-              <Animated.View key={i} style={{
-                position: 'absolute', left: 32 + Math.cos(a) * R - 3, top: 32 + Math.sin(a) * R - 3,
-                width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFFFFF',
-                opacity: v.interpolate({inputRange: [0, 1], outputRange: [0.3, 1]}),
-                transform: [{scale: v.interpolate({inputRange: [0, 1], outputRange: [0.5, 1.9]})}],
-              }} />
-            );
-          })}
-        </View>
-      </Pressable>
-    );
-  }
-  if (mode === 'wave') {
-    return (
-      <Pressable onPress={onCycle} style={styles.viz}>
-        {values.map((v, i) => (
-          <Animated.View key={i} style={{
-            width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#FFFFFF',
-            opacity: v.interpolate({inputRange: [0, 1], outputRange: [0.4, 1]}),
-            transform: [{translateY: v.interpolate({inputRange: [0, 1], outputRange: [14, -14]})}],
-          }} />
-        ))}
-      </Pressable>
-    );
-  }
-  return (
-    <Pressable onPress={onCycle} style={styles.viz}>
-      {values.map((v, i) => (
-        <Animated.View key={i} style={{
-          width: 4, height: 36, borderRadius: 3, backgroundColor: '#FFFFFF',
-          opacity: v.interpolate({inputRange: [0, 1], outputRange: [0.45, 1]}),
-          transform: [{scaleY: v}],
-        }} />
-      ))}
-    </Pressable>
-  );
-});
-
-// Circular album artwork for the Bauhaus dial. Missing/failed art falls
-// back to a pure-geometry Bauhaus composition (circle/square/triangle in
-// primary colours on warm off-white) instead of a blank card.
+// Circular album artwork for the Bauhaus dial.
 const BauhausArtwork = React.memo(({uri, size}) => {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [uri]);
   const circle = {width: size, height: size, borderRadius: size / 2, overflow: 'hidden'};
   if (!uri || failed) {
-    const c = size / 2;
-    return (
-      <View style={[circle, {backgroundColor: '#F4F1EC'}]}>
-        <Svg width={size} height={size}>
-          <SvgPath d={`M ${c} 0 A ${c} ${c} 0 0 1 ${size} ${c} L ${c} ${c} Z`} fill={BAUHAUS_RED} />
-          <SvgRect x={0} y={c} width={c} height={c / 2} fill="#1D4ED8" />
-          <SvgPath d={`M 0 ${size} A ${c} ${c} 0 0 0 ${size} ${size} Z`} fill="#F2C200" />
-          <SvgCircle cx={c} cy={c} r={size * 0.07} fill="#000000" />
-        </Svg>
-      </View>
-    );
+    return <View style={circle}><AmberArtwork size={size} /></View>;
   }
   return (
     <Image
@@ -221,12 +128,15 @@ const BauhausArtwork = React.memo(({uri, size}) => {
 // BauhausProgressRing, elapsed/total time under the dial. Owns the
 // progress tick (200ms) so the rest of the player never re-renders for it;
 // scrubbing previews on the ring and commits the seek on release.
-const BauhausPlayerDial = React.memo(({durationFallback, artworkUri, onArtworkPress, onArtworkLongPress, onZone}) => {
+const BauhausPlayerDial = React.memo(({trackId, playing, waveform, durationFallback, artworkUri, onArtworkPress, onArtworkLongPress, onZone}) => {
   const progress = useProgress(200);
   const dur = progress.duration || durationFallback || 0;
   const [scrubRatio, setScrubRatio] = useState(null);
   const pendingRef = useRef(null); // {targetSec, until} after a committed seek
   const durRef = useRef(dur); durRef.current = dur;
+
+  // A new track drops any unfinished scrub.
+  useEffect(() => { pendingRef.current = null; setScrubRatio(null); }, [trackId]);
 
   useEffect(() => {
     const pending = pendingRef.current;
@@ -253,17 +163,18 @@ const BauhausPlayerDial = React.memo(({durationFallback, artworkUri, onArtworkPr
 
   const ratio = scrubRatio !== null ? scrubRatio : (dur ? Math.min(1, progress.position / dur) : 0);
   const shownSec = Math.floor(ratio * dur);
-  const artSize = DIAL_SIZE - 56;
+  const artSize = DIAL_SIZE - 40;
   return (
-    <View style={{alignSelf: 'center'}}>
+    <View style={{alignSelf: 'stretch', alignItems: 'center'}}>
       <BauhausProgressRing size={DIAL_SIZE} ratio={ratio} accent={BAUHAUS_RED} onSeek={onSeek} onZone={onZone}>
         <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
           <BauhausArtwork uri={artworkUri} size={artSize} />
         </Pressable>
       </BauhausProgressRing>
-      <View style={[styles.timeRow, {width: DIAL_SIZE, paddingHorizontal: 6, marginTop: 2}]}>
+      <View style={styles.timeRow}>
         <Text style={styles.timeText}>{fmt(shownSec)}</Text>
-        <Text style={styles.timeText}>{fmt(dur)}</Text>
+        <PlayerWaveform playing={playing} enabled={waveform} />
+        <Text style={[styles.timeText, {textAlign: 'right'}]}>{fmt(dur)}</Text>
       </View>
     </View>
   );
@@ -1158,9 +1069,48 @@ export default function App() {
     lastTap.current = now;
   };
 
+  const selectTab = label => {
+    expandHeader(); setTab(label); setGroup(null);
+    if (label === 'Home' || label === 'Library') { setChip('Songs'); setSearchOpen(false); }
+    if (label === 'Search') { setSearchOpen(true); }
+    if (label === 'Playlists') { setChip('Playlists'); setSearchOpen(false); }
+  };
+
+  const cycleAb = async () => {
+    const pos = (await TrackPlayer.getProgress().catch(() => ({position: 0}))).position;
+    if (ab.a === null) { setAb({a: pos, b: null}); toast(`A set at ${fmt(pos)}`); }
+    else if (ab.b === null) { setAb({a: ab.a, b: pos}); toast('A-B loop on'); }
+    else { setAb({a: null, b: null}); toast('A-B loop off'); }
+    haptic();
+  };
+
+  // Everything the design has no button for lives behind the gear.
+  const playerMenu = () => {
+    const isFav = favs.includes(String(current.id));
+    setMenu({
+      title: current.title,
+      subtitle: `${current.artist} • ${current.album}`,
+      artwork: current.artwork,
+      items: [
+        {label: isFav ? 'Remove from favourites' : 'Add to favourites', icon: 'heart', onPress: () => toggleFav(current.id)},
+        {label: 'Add to playlist…', icon: 'plus', onPress: () => playlistPicker(current)},
+        {label: 'Queue', icon: 'queue', onPress: () => closePlayer(() => { setChip('Queue'); setTab('Library'); })},
+        {label: 'Lyrics', icon: 'lyrics', onPress: () => showLyrics(current)},
+        {label: sleepMin ? `Sleep timer (${sleepMin}m)` : 'Sleep timer', icon: 'timer', onPress: () => setMenu({title: 'Sleep timer', items: [0, 5, 10, 15, 30, 45, 60].map(m => ({
+          label: m === 0 ? 'Off' : `${m} minutes${sleepMin === m ? ' ✓' : ''}`, icon: 'timer', onPress: () => setSleep(m),
+        }))})},
+        {label: `Speed (${settings.speed}×)`, icon: 'speed', onPress: cycleSpeed},
+        {label: ab.a === null ? 'A-B repeat: set A' : ab.b === null ? 'A-B repeat: set B' : 'A-B repeat: turn off', icon: 'repeat', onPress: cycleAb},
+        {label: 'Cast', icon: 'cast', onPress: castCurrentTrack},
+        {label: 'Details', icon: 'info', onPress: () => setDetails(current)},
+        {label: 'Share', icon: 'share', onPress: () => Share.share({message: `${current.title} — ${current.artist}`}).catch(() => {})},
+        {label: 'Settings', icon: 'settings', onPress: () => setShowSettings(true)},
+      ],
+    });
+  };
+
   const renderPlayer = () => {
     if (!current) { return null; }
-    const isFav = favs.includes(String(current.id));
     const artUri = current.artwork || null;
     return (
       <Modal visible={playerOpen} transparent animationType="none" statusBarTranslucent onRequestClose={() => closePlayer()}>
@@ -1173,76 +1123,45 @@ export default function App() {
           transform: [{translateY: playerDragY}],
         }]} {...playerPan.panHandlers}>
           <View style={styles.playerTop}>
-            <GlassButton icon="back" iconSize={26} style={styles.glassBtn} onPress={() => closePlayer()} />
-            <View style={{alignItems: 'center', flex: 1, minWidth: 0, paddingHorizontal: 8}}>
-              <Text numberOfLines={1} style={styles.nowPlaying}>PLAYING FROM</Text>
-              <Text numberOfLines={1} style={styles.nowPlayingAlbum}>{String(current.album || 'LIBRARY').toUpperCase()}</Text>
-            </View>
-            <GlassButton icon="cast" iconSize={22} style={styles.glassBtnSmall} onPress={castCurrentTrack} />
-            <GlassButton icon="queue" iconSize={22} style={styles.glassBtnSmall} onPress={() => closePlayer(() => { setChip('Queue'); setTab('Library'); })} />
-            <GlassButton icon="settings" iconSize={24} style={styles.glassBtn} onPress={() => setShowSettings(true)} />
+            <GlassButton style={styles.glassBtn} onPress={() => closePlayer()}>
+              <LineIcon name="back" size={28} />
+            </GlassButton>
+            <GlassButton style={styles.glassBtn} onPress={playerMenu}>
+              <LineIcon name="settings" size={28} />
+            </GlassButton>
           </View>
-          <Animated.View style={{flex: 1, minHeight: 0, opacity: trackFade, transform: [{translateX: Animated.add(trackSlideX, playerDragX)}]}}>
-          <View style={{marginTop: 14}}>
+          <Animated.View style={[styles.playerBody, {opacity: trackFade, transform: [{translateX: Animated.add(trackSlideX, playerDragX)}]}]}>
             <BauhausPlayerDial
-              key={`${current.id}-${artUri || 'noart'}`}
+              trackId={current.id}
+              playing={playing}
+              waveform={settings.visualizer !== 'off'}
               durationFallback={current.duration}
               artworkUri={artUri}
               onArtworkPress={artworkTap}
               onArtworkLongPress={() => setDetails(current)}
               onZone={z => { seekZoneRef.current = z; }}
             />
-          </View>
-          <Visualizer playing={playing} mode={settings.visualizer} onCycle={() => {
-            const stylesCycle = ['bars', 'wave', 'circle', 'off'];
-            const nextStyle = stylesCycle[(stylesCycle.indexOf(settings.visualizer) + 1) % stylesCycle.length];
-            setSettings(prev => ({...prev, visualizer: nextStyle}));
-            toast(`Visualizer: ${nextStyle}`);
-          }} />
-          <View style={styles.playerMeta}>
             <Text numberOfLines={1} style={styles.playerTitle}>{current.title}</Text>
-            <Text numberOfLines={1} style={styles.playerArtist}>{String(current.artist || '').toUpperCase()}</Text>
-            <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4}}>
-              <GlassButton icon="heart" iconSize={22} iconColor={isFav ? BAUHAUS_RED : 'rgba(255,255,255,0.55)'} style={styles.glassBtnSmall} onPress={() => toggleFav(current.id)} />
-              <GlassButton icon="dots" iconSize={22} style={styles.glassBtnSmall} onPress={() => trackMenu(current, collection.length ? collection : [current])} />
+            <View style={styles.artistRow}>
+              <Text numberOfLines={1} style={styles.playerArtist}>{String(current.artist || '').toUpperCase()}</Text>
+              <Pressable onPress={() => setDetails(current)} hitSlop={8} style={styles.codecBadge}>
+                <Text style={styles.codecText}>{extOf(current)}</Text>
+              </Pressable>
             </View>
-          </View>
           </Animated.View>
-          <Pressable onPress={() => setDetails(current)} style={styles.signalPill}>
-            <Text style={styles.signalText}>
-              {extOf(current)}{isLossless(current) ? ' • Lossless' : ''} • {fmt(current.duration)} • {fmtSize(current.size)}{current.year ? ` • ${current.year}` : ''}
-            </Text>
-          </Pressable>
           <View style={styles.transport}>
-            <GlassButton icon="shuffle" iconColor={shuffled ? '#FFFFFF' : 'rgba(255,255,255,0.55)'} style={styles.transportBtn} onPress={toggleShuffle} />
-            <GlassButton icon="prev" iconSize={32} style={styles.transportBtn} onPress={() => previousPressed()} />
-            <GlassButton icon={playing ? 'pause' : 'play'} iconSize={40} style={styles.playBlock} onPress={togglePlay} />
-            <GlassButton icon="next" iconSize={32} style={styles.transportBtn} onPress={() => skipNext()} />
+            <GlassButton style={styles.transportBtn} onPress={toggleShuffle}>
+              <LineIcon name="shuffle" color={shuffled ? '#F2C200' : '#FFFFFF'} />
+            </GlassButton>
+            <GlassButton icon="prev" iconSize={40} style={styles.transportBtn} onPress={() => previousPressed()} />
+            <GlassButton icon={playing ? 'pause' : 'play'} iconSize={38} style={styles.playBlock} onPress={togglePlay} />
+            <GlassButton icon="next" iconSize={40} style={styles.transportBtn} onPress={() => skipNext()} />
             <GlassButton style={styles.transportBtn} onPress={cycleRepeat}>
-              <Icon name="repeat" size={24} color={repeat !== RepeatMode.Off ? '#FFFFFF' : 'rgba(255,255,255,0.55)'} />
+              <LineIcon name="repeat" color={repeat !== RepeatMode.Off ? '#F2C200' : '#FFFFFF'} />
               {repeat === RepeatMode.Track && <Text style={styles.repeatOne}>1</Text>}
             </GlassButton>
           </View>
-          <View style={styles.playerActions}>
-            <PlayerAction icon="lyrics" label="Lyrics" onPress={() => showLyrics(current)} />
-            <PlayerAction icon="timer" active={!!sleepMin} label={sleepMin ? `${sleepMin}m` : 'Sleep'} onPress={() => setMenu({title: 'Sleep timer', items: [0, 5, 10, 15, 30, 45, 60].map(m => ({
-              label: m === 0 ? 'Off' : `${m} minutes${sleepMin === m ? ' ✓' : ''}`, icon: 'timer', onPress: () => setSleep(m),
-            }))})} />
-            <PlayerAction icon="speed" label={`${settings.speed}×`} onPress={cycleSpeed} />
-            <PlayerAction topText="A-B" active={ab.a !== null} label={ab.a === null ? 'Repeat' : ab.b === null ? 'Set B' : 'Looping'} onPress={async () => {
-              const pos = (await TrackPlayer.getProgress().catch(() => ({position: 0}))).position;
-              if (ab.a === null) { setAb({a: pos, b: null}); toast(`A set at ${fmt(pos)}`); }
-              else if (ab.b === null) { setAb({a: ab.a, b: pos}); toast('A-B loop on'); }
-              else { setAb({a: null, b: null}); toast('A-B loop off'); }
-              haptic();
-            }} />
-            <PlayerAction icon="share" label="Share" onPress={() => Share.share({message: `${current.title} — ${current.artist}`}).catch(() => {})} />
-          </View>
-          <View style={styles.bauhausMotif}>
-            <View style={{width: 9, height: 9, borderRadius: 4.5, backgroundColor: BAUHAUS_RED}} />
-            <View style={{width: 9, height: 9, backgroundColor: '#F2C200'}} />
-            <View style={{width: 22, height: 2, backgroundColor: '#FFFFFF'}} />
-          </View>
+          <BottomNav onSelect={label => closePlayer(() => selectTab(label))} style={styles.playerNav} />
         </Animated.View>
         </View>
       </Modal>
@@ -1306,12 +1225,7 @@ export default function App() {
           <Text style={[styles.section, {color: t.dim}]}>PLAYBACK</Text>
           <SettingRow label="Autoplay on open" sub="Resume playing when the app opens" value={settings.autoplay} onChange={v => setSettings(s => ({...s, autoplay: v}))} />
           <SettingRow label="Haptics" value={settings.haptics} onChange={v => setSettings(s => ({...s, haptics: v}))} />
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={() => setMenu({title: 'Visualizer style', items: ['bars', 'wave', 'circle', 'off'].map(s => ({
-            label: `${settings.visualizer === s ? '✓ ' : ''}${s}`, onPress: () => setSettings(prev => ({...prev, visualizer: s})),
-          }))})}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Visualizer style</Text>
-            <Text style={{color: t.dim, textTransform: 'capitalize'}}>{settings.visualizer}</Text>
-          </Pressable>
+          <SettingRow label="Animated waveform" value={settings.visualizer !== 'off'} onChange={v => setSettings(prev => ({...prev, visualizer: v ? 'bars' : 'off'}))} />
           <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={cycleSpeed}>
             <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Playback speed</Text>
             <Text style={{color: t.dim}}>{settings.speed}×</Text>
@@ -1566,20 +1480,13 @@ export default function App() {
 
       {renderMini()}
 
-      <View style={[styles.bottomNav, {backgroundColor: t.card, borderColor: t.line}]}>
-        {[['Home', 'home'], ['Library', 'library'], ['Search', 'search'], ['Playlists', 'queue']].map(([label, icon]) => (
-          <Pressable key={label} onPress={() => {
-            expandHeader(); setTab(label); setGroup(null);
-            if (label === 'Home') { setChip('Songs'); setSearchOpen(false); }
-            if (label === 'Library') { setChip('Songs'); setSearchOpen(false); }
-            if (label === 'Search') { setSearchOpen(true); }
-            if (label === 'Playlists') { setChip('Playlists'); setSearchOpen(false); }
-          }} style={styles.navItem}>
-            <Icon name={icon} size={22} color={tab === label ? t.primary : t.dim} />
-            <Text style={[styles.navLabel, {color: tab === label ? t.primary : t.dim}]}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <BottomNav
+        active={tab}
+        color={t.text}
+        dim={t.dim}
+        onSelect={selectTab}
+        style={{backgroundColor: t.bg, borderColor: t.line}}
+      />
 
       {renderPlayer()}
       {renderSettings()}
@@ -1697,23 +1604,23 @@ const GlassButton = React.memo(({icon, iconSize = 24, iconColor = '#fff', style,
   );
 });
 
-// Reusable bottom action-bar item (Lyrics / Sleep / Speed / A-B / Share).
-const PlayerAction = React.memo(({icon, topText, label, active, onPress}) => {
-  const scale = useRef(new Animated.Value(1)).current;
-  const springTo = v => Animated.spring(scale, {toValue: v, useNativeDriver: true, tension: 180, friction: 12}).start();
-  return (
-    <Pressable onPress={onPress} onPressIn={() => springTo(0.94)} onPressOut={() => springTo(1)} style={styles.actionBtn}>
-      <Animated.View style={{alignItems: 'center', gap: 3, transform: [{scale}]}}>
-        {topText
-          ? <View style={{height: 22, justifyContent: 'center'}}><Text style={[styles.actionText, {fontSize: 14, fontWeight: '800', color: active ? '#FFFFFF' : 'rgba(255,255,255,0.75)'}]}>{topText}</Text></View>
-          : <Icon name={icon} size={22} color={active === false ? 'rgba(255,255,255,0.75)' : '#fff'} />}
-        <Text numberOfLines={1} style={styles.actionText}>{label}</Text>
-      </Animated.View>
-    </Pressable>
-  );
-});
+const BottomNav = ({active, color = '#FFFFFF', dim = '#B4B4B8', onSelect, style}) => (
+  <View style={[styles.bottomNav, style]}>
+    {NAV.map(([label, icon, accent]) => (
+      <Pressable key={label} accessibilityRole="tab" accessibilityState={{selected: active === label}} onPress={() => onSelect(label)} style={styles.navItem}>
+        <LineIcon name={icon} size={24} color={color} accent={accent} />
+        <Text style={[styles.navLabel, {color: active === label ? color : dim}]}>{label === 'Playlists' ? 'Playlist' : label}</Text>
+      </Pressable>
+    ))}
+  </View>
+);
 
 const styles = StyleSheet.create({
+  playerBody: {flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center'},
+  artistRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 8, paddingHorizontal: 8},
+  codecBadge: {minWidth: 32, height: 32, paddingHorizontal: 4, borderWidth: 1, borderColor: '#8A6F00', backgroundColor: '#161200', alignItems: 'center', justifyContent: 'center'},
+  codecText: {color: '#F2C200', fontSize: 9},
+  playerNav: {borderTopColor: '#2A2A2C', marginHorizontal: -12, paddingHorizontal: 0},
   screen: {flex: 1},
   header: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6, gap: 4},
   headerTitle: {fontSize: 21, fontWeight: '800', flex: 1},
@@ -1765,32 +1672,21 @@ const styles = StyleSheet.create({
   miniProgress: {position: 'absolute', bottom: 0, left: 0, height: 3, backgroundColor: CORAL},
   miniArt: {width: 44, height: 44, borderRadius: 10},
   miniPlay: {width: 50, height: 50, borderRadius: 25, backgroundColor: CORAL, alignItems: 'center', justifyContent: 'center'},
-  bottomNav: {height: 66, flexDirection: 'row', borderTopWidth: 1, paddingHorizontal: 8},
+  bottomNav: {height: 68, flexDirection: 'row', borderTopWidth: 1, paddingHorizontal: 8},
   navItem: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3},
-  navLabel: {fontSize: 10, fontWeight: '500'},
-  player: {flex: 1, paddingHorizontal: 22, paddingTop: 44, paddingBottom: 26, overflow: 'hidden'},
+  navLabel: {fontSize: 11},
+  player: {flex: 1, paddingHorizontal: 24, paddingTop: 48, paddingBottom: 16, overflow: 'hidden'},
   glassBtn: {width: 48, height: 48, alignItems: 'center', justifyContent: 'center'},
-  playerTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  nowPlaying: {color: 'rgba(255,255,255,0.75)', fontWeight: '700', letterSpacing: 3, fontSize: 11, textAlign: 'center'},
-  nowPlayingAlbum: {color: '#FFFFFF', fontWeight: '800', letterSpacing: 2, fontSize: 13, textAlign: 'center', marginTop: 3},
-  glassBtnSmall: {width: 42, height: 42, alignItems: 'center', justifyContent: 'center'},
+  playerTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -10},
   transportBtn: {width: 52, height: 52, alignItems: 'center', justifyContent: 'center'},
-  bauhausMotif: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 14},
   vizOverlay: {position: 'absolute', bottom: 10, left: 0, right: 0, alignItems: 'center'},
-  viz: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 34, marginTop: 6, paddingHorizontal: 16},
-  playerMeta: {alignItems: 'center', marginTop: 'auto', paddingTop: 8, paddingHorizontal: 8},
-  playerTitle: {color: '#FFFFFF', fontSize: 30, fontWeight: '500', lineHeight: 36, textAlign: 'center'},
-  playerArtist: {color: 'rgba(255,255,255,0.65)', fontSize: 12, fontWeight: '500', letterSpacing: 4, marginTop: 6, textAlign: 'center'},
-  signalPill: {alignSelf: 'center', marginTop: 8, paddingHorizontal: 8, paddingVertical: 4},
-  signalText: {color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '500', letterSpacing: 2, textTransform: 'uppercase'},
-  timeRow: {flexDirection: 'row', justifyContent: 'space-between'},
-  timeText: {color: 'rgba(255,255,255,0.75)', fontSize: 13, fontVariant: ['tabular-nums']},
-  transport: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 12, paddingHorizontal: 6},
-  playBlock: {width: 76, height: 76, borderRadius: 38, backgroundColor: 'transparent', borderWidth: 1.5, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center'},
+  playerTitle: {color: '#FFFFFF', fontSize: 34, fontWeight: '300', lineHeight: 42, textAlign: 'center', marginTop: 18, alignSelf: 'stretch'},
+  playerArtist: {color: '#9A9A9E', fontSize: 12, letterSpacing: 4, flexShrink: 1},
+  timeRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', marginTop: 20, paddingHorizontal: 12},
+  timeText: {color: '#FFFFFF', fontSize: 13, minWidth: 38, fontVariant: ['tabular-nums']},
+  transport: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28},
+  playBlock: {width: 72, height: 72, borderRadius: 36, borderWidth: 1.5, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center'},
   repeatOne: {position: 'absolute', top: 2, right: 4, color: BAUHAUS_RED, fontSize: 11, fontWeight: '900'},
-  playerActions: {flexDirection: 'row', alignItems: 'stretch', marginTop: 4, paddingVertical: 8, paddingHorizontal: 6, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)'},
-  actionBtn: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 4},
-  actionText: {color: 'rgba(255,255,255,0.85)', fontSize: 11.5, fontWeight: '500', textAlign: 'center'},
   section: {fontSize: 12, fontWeight: '900', letterSpacing: 2, marginTop: 22, marginBottom: 8},
   settingRow: {flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1},
   statGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
