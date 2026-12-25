@@ -7,6 +7,7 @@ import {
 import AccentPicker from "./src/components/AccentPicker";
 import SoundStudio from "./src/components/SoundStudio";
 import { createSessionEqualizer } from "./src/services/sessionEqualizer";
+import { createRetryBudget } from "./src/services/retryBudget";
 
 import {
   readAudioSession,
@@ -190,6 +191,20 @@ export default function App() {
   const eqBusyRef = useRef(false);
   const eqRequestRef = useRef(0);
   const eqRestoreKeyRef = useRef(null);
+
+  const eqRetryBudgetRef = useRef(
+    createRetryBudget(3, 500),
+  );
+
+  const eqRetryTimerRef = useRef(null);
+
+  const [eqRetryTick, setEqRetryTick] = useState(0);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(eqRetryTimerRef.current);
+    };
+  }, []);
   const [audioSession, setAudioSession] = useState(null);
   const audioSessionRef = useRef(null);
 
@@ -236,6 +251,11 @@ export default function App() {
   }, []);
 
   const applyEqualizerPreset = async preset => {
+    if (!storageReadyRef.current) {
+      toast("Audio settings are still loading");
+      return;
+    }
+
     if (eqBusyRef.current) {
       toast("Equalizer is updating");
       return;
@@ -253,6 +273,9 @@ export default function App() {
 
     eqBusyRef.current = true;
     setEqBusy(true);
+
+    clearTimeout(eqRetryTimerRef.current);
+    eqRetryBudgetRef.current.reset();
 
     const request = ++eqRequestRef.current;
     const session = audioSessionRef.current;
@@ -300,6 +323,9 @@ export default function App() {
 
     eqBusyRef.current = true;
     setEqBusy(true);
+
+    clearTimeout(eqRetryTimerRef.current);
+    eqRetryBudgetRef.current.reset();
 
     const session = audioSessionRef.current;
 
@@ -587,6 +613,14 @@ export default function App() {
       return;
     }
 
+    const budget = eqRetryBudgetRef.current;
+
+    if (!budget.begin(key)) {
+      return;
+    }
+
+    clearTimeout(eqRetryTimerRef.current);
+
     eqRestoreKeyRef.current = key;
     eqBusyRef.current = true;
     setEqBusy(true);
@@ -629,6 +663,31 @@ export default function App() {
       } catch (error) {
         setEqState(null);
 
+        const delay = budget.nextDelay(key);
+
+        if (
+          delay !== null &&
+          sameAudioSession(
+            session,
+            audioSessionRef.current,
+          )
+        ) {
+          eqRetryTimerRef.current = setTimeout(() => {
+            if (
+              eqRestoreKeyRef.current === key &&
+              sameAudioSession(
+                session,
+                audioSessionRef.current,
+              )
+            ) {
+              eqRestoreKeyRef.current = null;
+              setEqRetryTick(previous => previous + 1);
+            }
+          }, delay);
+        } else {
+          eqRestoreKeyRef.current = null;
+        }
+
         console.warn(
           "[Aurelia] Equalizer restoration failed",
           error,
@@ -646,6 +705,7 @@ export default function App() {
     settings.eq,
     settings.customEq,
     eqBusy,
+    eqRetryTick,
   ]);
   // Home-screen widget stays in sync with playback.
   useEffect(() => {

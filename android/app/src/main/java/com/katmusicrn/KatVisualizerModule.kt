@@ -1,6 +1,7 @@
 package com.katmusicrn
 
 import android.media.audiofx.Visualizer
+import com.doublesymmetry.kotlinaudio.players.PlaybackAudioSession
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -15,9 +16,8 @@ import kotlin.math.sqrt
 /**
  * Real FFT visualizer.
  *
- * Attaches android.media.audiofx.Visualizer to audio session 0 (the global
- * output mix), so the bars react to the actual song playing — bass hits,
- * vocals, drops — instead of a simulated sine loop. Requires RECORD_AUDIO
+ * Attaches android.media.audiofx.Visualizer exclusively to Aurelia's
+ * dedicated playback audio session. Requires RECORD_AUDIO
  * (granted in JS before start) + MODIFY_AUDIO_SETTINGS.
  *
  * Emits "KatFft" events: { bands: [32 normalized 0..1 values], peak: 0..1 }
@@ -29,45 +29,178 @@ class KatVisualizerModule(reactContext: ReactApplicationContext) :
 
   override fun getName(): String = "KatVisualizer"
 
+  private val captureLock = Any()
+
+  @Volatile
   private var visualizer: Visualizer? = null
+
   private val bands = 32
   private val smoothed = FloatArray(bands) { 0.08f }
+
   @Volatile private var running = false
+
+  private var requested = false
+  private var disposed = false
+
+  private var attachedSession:
+      PlaybackAudioSession.Snapshot? = null
+
+  private val sessionListener: (Int) -> Unit = {
+    synchronized(captureLock) {
+      if (requested && !disposed) {
+        try {
+          attachCurrentSession()
+        } catch (error: Exception) {
+          releaseCapture()
+
+          android.util.Log.w(
+              "Aurelia",
+              "FFT session attachment failed",
+              error
+          )
+        }
+      }
+    }
+  }
+
+  init {
+    PlaybackAudioSession.subscribe(sessionListener)
+  }
+
+  private fun releaseCapture() {
+    running = false
+
+    val previous = visualizer
+
+    visualizer = null
+    attachedSession = null
+
+    try {
+      previous?.enabled = false
+    } catch (_: Exception) {}
+
+    try {
+      previous?.release()
+    } catch (_: Exception) {}
+
+    smoothed.fill(0.08f)
+  }
+
+  private fun requireSuccess(status: Int) {
+    check(status == Visualizer.SUCCESS) {
+      "Visualizer operation failed: $status"
+    }
+  }
+
+  private fun attachCurrentSession(): Boolean {
+    val session = PlaybackAudioSession.snapshot()
+
+    if (
+        running &&
+        attachedSession == session &&
+        visualizer != null
+    ) {
+      return true
+    }
+
+    releaseCapture()
+
+    if (
+        disposed ||
+        !requested ||
+        session.sessionId <= 0
+    ) {
+      return false
+    }
+
+    val created = Visualizer(session.sessionId)
+
+    try {
+      requireSuccess(
+          created.setCaptureSize(
+              Visualizer.getCaptureSizeRange()[1]
+          )
+      )
+
+      requireSuccess(
+          created.setDataCaptureListener(
+              this,
+              Visualizer.getMaxCaptureRate(),
+              false,
+              true
+          )
+      )
+
+      check(
+          PlaybackAudioSession.snapshot() == session
+      ) {
+        "Playback session changed"
+      }
+
+      requireSuccess(created.setEnabled(true))
+
+      visualizer = created
+      attachedSession = session
+      running = true
+
+      return true
+    } catch (error: Exception) {
+      try {
+        created.release()
+      } catch (_: Exception) {}
+
+      throw error
+    }
+  }
 
   @ReactMethod
   fun start(promise: Promise) {
-    if (running) { promise.resolve(true); return }
-    try {
-      val viz = Visualizer(0)
-      val range = Visualizer.getCaptureSizeRange()
-      viz.captureSize = range[1] // max, typically 1024
-      viz.setDataCaptureListener(
-          this,
-          Visualizer.getMaxCaptureRate(), // mHz, typically 20000 = 20 fps
-          false, // waveform off
-          true   // FFT on
-      )
-      viz.enabled = true
-      visualizer = viz
-      running = true
-      promise.resolve(true)
-    } catch (e: Exception) {
-      running = false
-      try { visualizer?.release() } catch (_: Exception) {}
-      visualizer = null
-      promise.reject("FFT_START_FAILED", e.message, e)
+    PlaybackAudioSession.withSessionLock {
+      synchronized(captureLock) {
+        try {
+          check(!disposed) {
+            "Visualizer module disposed"
+          }
+
+          requested = true
+
+          // If playback has not created a session yet,
+          // the session listener will attach later.
+          attachCurrentSession()
+
+          promise.resolve(true)
+        } catch (error: Exception) {
+          requested = false
+          releaseCapture()
+
+          promise.reject(
+              "FFT_START_FAILED",
+              error.message,
+              error
+          )
+        }
+      }
     }
   }
 
   @ReactMethod
   fun stop() {
-    running = false
-    try {
-      visualizer?.enabled = false
-      visualizer?.release()
-    } catch (_: Exception) {}
-    visualizer = null
-    for (i in smoothed.indices) smoothed[i] = 0.08f
+    synchronized(captureLock) {
+      requested = false
+      releaseCapture()
+    }
+  }
+
+  override fun invalidate() {
+    PlaybackAudioSession.unsubscribe(sessionListener)
+
+    synchronized(captureLock) {
+      disposed = true
+      requested = false
+      releaseCapture()
+    }
+
+    super.invalidate()
   }
 
   // RN event-emitter boilerplate (NativeEventEmitter warns without these)
@@ -77,7 +210,14 @@ class KatVisualizerModule(reactContext: ReactApplicationContext) :
   override fun onWaveFormDataCapture(viz: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
 
   override fun onFftDataCapture(viz: Visualizer?, fft: ByteArray?, samplingRate: Int) {
-    if (!running || fft == null || fft.size < 4) return
+    synchronized(captureLock) {
+      if (
+          !running ||
+          viz !== visualizer ||
+          attachedSession != PlaybackAudioSession.snapshot() ||
+          fft == null ||
+          fft.size < 4
+      ) return
     val n = fft.size / 2 // number of frequency bins
     val sampleRateHz = if (samplingRate > 0) samplingRate / 1000.0 else 44100.0
     val nyquist = sampleRateHz / 2.0
@@ -121,5 +261,6 @@ class KatVisualizerModule(reactContext: ReactApplicationContext) :
           .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
           .emit("KatFft", params)
     } catch (_: Exception) {}
+    }
   }
 }
