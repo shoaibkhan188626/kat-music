@@ -29,6 +29,8 @@ import { calculateStatistics } from "./src/features/insights/statistics";
 
 import { ArtworkImage, BauhausArtwork } from "./src/components/ArtworkComponents";
 
+import MiniProgress from "./src/components/MiniProgress";
+
 import React, {
   useCallback,
   useEffect,
@@ -242,29 +244,6 @@ const BauhausPlayerDial = React.memo(
     );
   },
 );
-
-// Isolated mini-player progress line (Animated, no layout per tick).
-const MiniProgress = React.memo(({ durationFallback }) => {
-  const progress = useProgress(500);
-  const anim = useRef(new Animated.Value(0)).current;
-  const dur = progress.duration || durationFallback || 0;
-  useEffect(() => {
-    anim.setValue(dur ? Math.min(1, progress.position / dur) : 0);
-  }, [progress.position, dur, anim]);
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles.miniProgress,
-        {
-          width: "100%",
-          transformOrigin: "left center",
-          transform: [{ scaleX: anim }],
-        },
-      ]}
-    />
-  );
-});
 
 // Module-level row: stable component identity, so list rows (and their
 // artwork) never remount when App re-renders.
@@ -4267,13 +4246,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  miniProgress: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    height: 3,
-    backgroundColor: CORAL,
-  },
+
   miniArt: { width: 44, height: 44, borderRadius: 10 },
   miniPlay: {
     width: 50,
