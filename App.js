@@ -321,6 +321,9 @@ const BauhausPlayerDial = React.memo(
     const durRef = useRef(dur);
     durRef.current = dur;
 
+    const seekTrackRef = useRef(trackId);
+    seekTrackRef.current = trackId;
+
     // A new track drops any unfinished scrub.
     useEffect(() => {
       pendingRef.current = null;
@@ -344,10 +347,73 @@ const BauhausPlayerDial = React.memo(
         pendingRef.current = null;
         setScrubRatio(ratio);
       } else if (phase === "end" && ratio !== null && ratio !== undefined) {
-        const targetSec = ratio * (durRef.current || 0);
-        pendingRef.current = { targetSec, until: Date.now() + 1800 };
-        setScrubRatio(ratio);
-        TrackPlayer.seekTo(targetSec).catch(() => {});
+        const normalizedRatio = Number(ratio);
+
+        if (!Number.isFinite(normalizedRatio)) {
+          pendingRef.current = null;
+          setScrubRatio(null);
+          return;
+        }
+
+        const safeRatio = Math.max(
+          0,
+          Math.min(1, normalizedRatio),
+        );
+
+        const expectedTrackId = String(seekTrackRef.current);
+        const targetSec = safeRatio * (durRef.current || 0);
+
+        const request = {
+          targetSec,
+          until: Date.now() + 1800,
+        };
+
+        pendingRef.current = request;
+        setScrubRatio(safeRatio);
+
+        runPlaybackOperation("seek", async () => {
+          if (pendingRef.current !== request) {
+            return;
+          }
+
+          const activeTrack = await TrackPlayer.getActiveTrack();
+
+          if (
+            !activeTrack ||
+            String(activeTrack.id) !== expectedTrackId
+          ) {
+            return;
+          }
+
+          const progress = await TrackPlayer.getProgress();
+          const duration = Number(progress.duration);
+
+          const confirmed = await TrackPlayer.getActiveTrack();
+
+          if (
+            pendingRef.current !== request ||
+            String(confirmed?.id) !== expectedTrackId
+          ) {
+            return;
+          }
+
+          const position =
+            Number.isFinite(duration) && duration > 0
+              ? safeRatio * duration
+              : targetSec;
+
+          request.targetSec = position;
+          request.until = Date.now() + 1800;
+
+          await TrackPlayer.seekTo(position);
+        }).catch(error => {
+          console.warn("[Aurelia] Seek failed", error);
+
+          if (pendingRef.current === request) {
+            pendingRef.current = null;
+            setScrubRatio(null);
+          }
+        });
       } else {
         pendingRef.current = null;
         setScrubRatio(null);
