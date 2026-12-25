@@ -117,6 +117,26 @@ export async function PlaybackService() {
   TrackPlayer.addEventListener(Event.RemoteJumpBackward, e =>
     remoteOperation("backward", () => TrackPlayer.seekBy(-(e.interval || 15))),
   );
-  // Native autoHandleInterruptions owns audio-focus
-  // transitions. Do not issue competing pause/stop commands.
+  // Native audio focus remains the sole interruption owner.
+  // Observe focus transitions without competing playback commands.
+  TrackPlayer.addEventListener(Event.RemoteDuck, event => {
+    console.info(
+      "[Aurelia:AudioFocus]",
+      JSON.stringify({
+        paused: event.paused,
+        permanent: event.permanent,
+        timestamp: Date.now(),
+      }),
+    );
+  });
+
+  TrackPlayer.addEventListener(Event.PlaybackState, event => {
+    console.info(
+      "[Aurelia:PlaybackState]",
+      JSON.stringify({
+        state: event.state,
+        timestamp: Date.now(),
+      }),
+    );
+  });
 }
