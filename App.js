@@ -9,7 +9,13 @@ import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAY
 
 import { setupPlayer } from "./src/services/playerSetup";
 
-import { CHIPS, SORTS, sortTracks } from "./src/features/library/libraryUtils";
+import {
+  CHIPS,
+  SORTS,
+  sortTracks,
+  buildLibraryGroups,
+  searchLibrary,
+} from "./src/features/library/libraryUtils";
 
 import { shuffleArr } from "./src/features/playback/queueUtils";
 
@@ -1523,45 +1529,15 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chip, allTracks, favs, recent, counts, lastPlayedAt, sort, sortAsc]);
 
-  const groups = useMemo(() => {
-    const make = (keyFn) => {
-      const map = {};
-      allTracks.forEach((x) => {
-        const k = keyFn(x) || "Unknown";
-        (map[k] = map[k] || []).push(x);
-      });
-      return Object.entries(map)
-        .map(([name, list]) => ({ name, list }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-    };
-    return {
-      Albums: make((x) => x.album),
-      Artists: make((x) => x.artist),
-      Folders: make((x) => {
-        const p = x.path || "";
-        const parts = p.split("/");
-        return parts.length > 1 ? parts[parts.length - 2] : "Imported";
-      }),
-    };
-  }, [allTracks]);
+  const groups = useMemo(
+    () => buildLibraryGroups(allTracks),
+    [allTracks],
+  );
 
-  const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) {
-      return null;
-    }
-    const match = (x) =>
-      [x.title, x.artist, x.album].join(" ").toLowerCase().includes(q);
-    return {
-      songs: allTracks.filter(match),
-      albums: groups.Albums.filter((g) =>
-        g.name.toLowerCase().includes(q),
-      ),
-      artists: groups.Artists.filter((g) =>
-        g.name.toLowerCase().includes(q),
-      ),
-    };
-  }, [query, allTracks, groups]);
+  const searchResults = useMemo(
+    () => searchLibrary(query, allTracks, groups),
+    [query, allTracks, groups],
+  );
 
   const importFiles = async () => {
     if (!storageReadyRef.current) {
