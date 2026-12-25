@@ -27,6 +27,8 @@ import {
 
 import { calculateStatistics } from "./src/features/insights/statistics";
 
+import { ArtworkImage, BauhausArtwork } from "./src/components/ArtworkComponents";
+
 import React, {
   useCallback,
   useEffect,
@@ -43,7 +45,6 @@ import {
   BackHandler,
   Easing,
   FlatList,
-  Image,
   Modal,
   NativeModules,
   PanResponder,
@@ -75,7 +76,7 @@ import RNFS from "react-native-fs";
 import Icon from "./src/icons";
 import BauhausProgressRing from "./src/components/BauhausProgressRing";
 import PlayerWaveform from "./src/components/PlayerWaveform";
-import AmberArtwork from "./src/components/AmberArtwork";
+
 import LineIcon from "./src/components/LineIcons";
 
 const { KatLibrary, KatExtras } = NativeModules;
@@ -87,71 +88,6 @@ const toast = (msg) => ToastAndroid.show(msg, ToastAndroid.SHORT);
 // dragging never setStates per move, and touch math uses pageX against a
 // measured track origin. The old locationX math jumped whenever the finger
 // crossed the moving thumb/fill child views — that was the volume jitter.
-
-// Artwork with a real fallback: MediaStore hands back an albumart URI even
-// when no art exists, which rendered as blank black cards (Recently added).
-const ArtworkImage = React.memo(
-  ({
-    uri,
-    style,
-    iconSize = 22,
-    fallbackBg = "#151920",
-    iconColor = "#A8B0BD",
-    icon = "album",
-  }) => {
-    const [failed, setFailed] = useState(false);
-    useEffect(() => {
-      setFailed(false);
-    }, [uri]);
-    if (!uri || failed) {
-      return (
-        <View
-          style={[style, styles.thumbFallback, { backgroundColor: fallbackBg }]}
-        >
-          <Icon name={icon} size={iconSize} color={iconColor} />
-        </View>
-      );
-    }
-    return (
-      <Image
-        source={{ uri }}
-        fadeDuration={0}
-        onError={() => setFailed(true)}
-        style={style}
-      />
-    );
-  },
-);
-
-// Circular album artwork for the Bauhaus dial.
-const BauhausArtwork = React.memo(({ uri, size }) => {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    setFailed(false);
-  }, [uri]);
-  const circle = {
-    width: size,
-    height: size,
-    borderRadius: size / 2,
-    overflow: "hidden",
-  };
-  if (!uri || failed) {
-    return (
-      <View style={circle}>
-        <AmberArtwork size={size} />
-      </View>
-    );
-  }
-  return (
-    <Image
-      source={{ uri }}
-      fadeDuration={0}
-      resizeMode="cover"
-      onError={() => setFailed(true)}
-      style={circle}
-    />
-  );
-});
 
 // Bauhaus watch-dial player head: circular artwork inside the reusable
 // BauhausProgressRing, elapsed/total time under the dial. Owns the
