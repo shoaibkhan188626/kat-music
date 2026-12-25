@@ -184,48 +184,298 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
         } catch (e: Exception) { promise.reject("CAST", e.message, e) }
     }
 
-    // ---------- EQ presets (global output mix, like the visualizer) ----------
+    // ---------- Native equalizer ----------
+    // Session zero is a device-dependent global output effect.
+    // Dedicated player-session attachment requires playback integration.
+
+    private val eqLock = Any()
+
     private var equalizer: Equalizer? = null
     private var bass: BassBoost? = null
     private var virtualizer: Virtualizer? = null
 
+    private fun requireEqualizer(): Equalizer {
+        val existing = equalizer
+
+        if (existing != null) {
+            check(existing.hasControl()) {
+                "Equalizer control unavailable"
+            }
+
+            return existing
+        }
+
+        val created = Equalizer(0, 0)
+
+        if (!created.hasControl()) {
+            created.release()
+            throw IllegalStateException(
+                "Equalizer control unavailable"
+            )
+        }
+
+        equalizer = created
+
+        return created
+    }
+
+    private fun requireSuccess(status: Int) {
+        check(status == android.media.audiofx.AudioEffect.SUCCESS) {
+            "Audio effect operation failed: $status"
+        }
+    }
+
+    private fun disableOptionalEffects() {
+        try {
+            bass?.setEnabled(false)
+        } catch (e: Exception) {
+            android.util.Log.w("Aurelia", "Bass effect unavailable", e)
+        }
+
+        try {
+            virtualizer?.setEnabled(false)
+        } catch (e: Exception) {
+            android.util.Log.w("Aurelia", "Virtualizer unavailable", e)
+        }
+    }
+
+    private fun equalizerState(eq: Equalizer):
+        com.facebook.react.bridge.WritableMap {
+
+        val range = eq.bandLevelRange
+        val bands = Arguments.createArray()
+
+        for (i in 0 until eq.numberOfBands.toInt()) {
+            val index = i.toShort()
+            val band = Arguments.createMap()
+
+            band.putInt("index", i)
+            band.putDouble(
+                "frequencyHz",
+                eq.getCenterFreq(index) / 1000.0
+            )
+            band.putInt(
+                "gainMb",
+                eq.getBandLevel(index).toInt()
+            )
+
+            bands.pushMap(band)
+        }
+
+        return Arguments.createMap().apply {
+            putBoolean("enabled", eq.enabled)
+            putBoolean("hasControl", eq.hasControl())
+            putString("scope", "global-output")
+            putInt("minGainMb", range[0].toInt())
+            putInt("maxGainMb", range[1].toInt())
+            putArray("bands", bands)
+        }
+    }
+
+    @ReactMethod
+    fun getEqualizerState(promise: Promise) {
+        synchronized(eqLock) {
+            try {
+                promise.resolve(
+                    equalizerState(requireEqualizer())
+                )
+            } catch (e: Exception) {
+                promise.reject("EQ_STATE", e.message, e)
+            }
+        }
+    }
+
     @ReactMethod
     fun setEqPreset(preset: String, promise: Promise) {
-        try {
-            if (equalizer == null) {
-                equalizer = Equalizer(0, 0)
-                bass = BassBoost(0, 0)
-                virtualizer = Virtualizer(0, 0)
-            }
-            val eq = equalizer!!
-            val range = eq.bandLevelRange
-            fun level(fraction: Double): Short =
-                (range[0] + (range[1] - range[0]) * fraction).toInt().toShort()
-            // fraction per band region: low, mid, high
-            val (low, mid, high) = when (preset) {
-                "bass" -> Triple(0.85, 0.45, 0.55)
-                "vocal" -> Triple(0.35, 0.85, 0.6)
-                "treble" -> Triple(0.4, 0.5, 0.9)
-                "live" -> Triple(0.7, 0.55, 0.75)
-                else -> Triple(0.5, 0.5, 0.5)
-            }
-            val bands = eq.numberOfBands.toInt()
-            for (i in 0 until bands) {
-                val freq = eq.getCenterFreq(i.toShort()) / 1000
-                val f = when {
-                    freq < 250 -> low
-                    freq > 4000 -> high
-                    else -> mid
+        synchronized(eqLock) {
+            try {
+                val gains = when (preset) {
+                    "flat" -> Triple(0, 0, 0)
+                    "bass" -> Triple(500, -100, 100)
+                    "vocal" -> Triple(-200, 400, 100)
+                    "treble" -> Triple(-100, 0, 500)
+                    "live" -> Triple(250, 100, 300)
+                    else -> throw IllegalArgumentException(
+                        "Unknown equalizer preset"
+                    )
                 }
-                eq.setBandLevel(i.toShort(), level(f))
+
+                val eq = requireEqualizer()
+                val range = eq.bandLevelRange
+
+                disableOptionalEffects()
+
+                for (i in 0 until eq.numberOfBands.toInt()) {
+                    val index = i.toShort()
+                    val hz = eq.getCenterFreq(index) / 1000
+
+                    val gain = when {
+                        hz < 250 -> gains.first
+                        hz > 4000 -> gains.third
+                        else -> gains.second
+                    }
+
+                    eq.setBandLevel(
+                        index,
+                        gain.coerceIn(
+                            range[0].toInt(),
+                            range[1].toInt()
+                        ).toShort()
+                    )
+                }
+
+                requireSuccess(eq.setEnabled(preset != "flat"))
+
+                // Optional effects must not prevent basic EQ operation.
+                if (preset == "bass") {
+                    try {
+                        if (bass == null) {
+                            bass = BassBoost(0, 0)
+                        }
+
+                        bass?.let { effect ->
+                            if (effect.strengthSupported) {
+                                effect.setStrength(300.toShort())
+                            }
+
+                            requireSuccess(effect.setEnabled(true))
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.w(
+                            "Aurelia",
+                            "Optional bass boost unavailable",
+                            e
+                        )
+                    }
+                }
+
+                if (preset == "live") {
+                    try {
+                        if (virtualizer == null) {
+                            virtualizer = Virtualizer(0, 0)
+                        }
+
+                        virtualizer?.let { effect ->
+                            if (effect.strengthSupported) {
+                                effect.setStrength(300.toShort())
+                            }
+
+                            requireSuccess(effect.setEnabled(true))
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.w(
+                            "Aurelia",
+                            "Optional virtualizer unavailable",
+                            e
+                        )
+                    }
+                }
+
+                promise.resolve(preset)
+            } catch (e: Exception) {
+                promise.reject("EQ", e.message, e)
             }
-            eq.enabled = preset != "flat"
-            bass?.setStrength(if (preset == "bass") 700 else 0)
-            bass?.enabled = preset == "bass"
-            virtualizer?.setStrength(if (preset == "live") 600 else 0)
-            virtualizer?.enabled = preset == "live"
-            promise.resolve(preset)
-        } catch (e: Exception) { promise.reject("EQ", e.message, e) }
+        }
+    }
+
+    @ReactMethod
+    fun setEqBandGain(
+        band: Int,
+        gainMb: Int,
+        promise: Promise
+    ) {
+        synchronized(eqLock) {
+            try {
+                val eq = requireEqualizer()
+
+                require(band in 0 until eq.numberOfBands.toInt()) {
+                    "Invalid frequency band"
+                }
+
+                val range = eq.bandLevelRange
+
+                val safeGain = gainMb.coerceIn(
+                    range[0].toInt(),
+                    range[1].toInt()
+                )
+
+                disableOptionalEffects()
+
+                eq.setBandLevel(
+                    band.toShort(),
+                    safeGain.toShort()
+                )
+
+                requireSuccess(eq.setEnabled(true))
+
+                promise.resolve(equalizerState(eq))
+            } catch (e: Exception) {
+                promise.reject("EQ_BAND", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun setEqualizerEnabled(
+        enabled: Boolean,
+        promise: Promise
+    ) {
+        synchronized(eqLock) {
+            try {
+                val eq = requireEqualizer()
+
+                if (!enabled) {
+                    disableOptionalEffects()
+                }
+
+                requireSuccess(eq.setEnabled(enabled))
+
+                promise.resolve(equalizerState(eq))
+            } catch (e: Exception) {
+                promise.reject("EQ_ENABLE", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun resetEqualizer(promise: Promise) {
+        synchronized(eqLock) {
+            try {
+                val eq = requireEqualizer()
+                val range = eq.bandLevelRange
+
+                disableOptionalEffects()
+
+                val neutral = 0.coerceIn(
+                    range[0].toInt(),
+                    range[1].toInt()
+                ).toShort()
+
+                for (i in 0 until eq.numberOfBands.toInt()) {
+                    eq.setBandLevel(i.toShort(), neutral)
+                }
+
+                requireSuccess(eq.setEnabled(false))
+
+                promise.resolve(equalizerState(eq))
+            } catch (e: Exception) {
+                promise.reject("EQ_RESET", e.message, e)
+            }
+        }
+    }
+
+    override fun invalidate() {
+        synchronized(eqLock) {
+            try { equalizer?.release() } catch (_: Exception) {}
+            try { bass?.release() } catch (_: Exception) {}
+            try { virtualizer?.release() } catch (_: Exception) {}
+
+            equalizer = null
+            bass = null
+            virtualizer = null
+        }
+
+        super.invalidate()
     }
 
     // ---------- audio output ----------
