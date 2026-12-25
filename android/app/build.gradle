@@ -54,7 +54,22 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds =
+    providers.gradleProperty("aureliaMinify")
+        .orElse("false")
+        .get()
+        .toBoolean()
+
+def releaseSigning = [
+    storeFile: System.getenv("AURELIA_STORE_FILE"),
+    storePassword: System.getenv("AURELIA_STORE_PASSWORD"),
+    keyAlias: System.getenv("AURELIA_KEY_ALIAS"),
+    keyPassword: System.getenv("AURELIA_KEY_PASSWORD")
+]
+
+def hasReleaseSigning = releaseSigning.values().every {
+    it != null && !it.isEmpty()
+}
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -79,15 +94,17 @@ android {
         applicationId "com.kat.music.rn"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 36
+        versionCode 37
         versionName "15.8.0"
     }
     signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+        release {
+            if (hasReleaseSigning) {
+                storeFile file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
         }
     }
     applicationVariants.all { variant ->
@@ -102,11 +119,20 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
+
+            debuggable false
+            jniDebuggable false
+
             minifyEnabled enableProguardInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            shrinkResources enableProguardInReleaseBuilds
+
+            proguardFiles(
+                getDefaultProguardFile(
+                    "proguard-android-optimize.txt"
+                ),
+                "proguard-rules.pro"
+            )
         }
     }
 }
@@ -126,3 +152,42 @@ dependencies {
 }
 
 apply from: file("../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle"); applyNativeModulesAppBuildGradle(project)
+
+
+// Fail closed when production signing credentials are missing.
+def verifyAureliaReleaseSigning = tasks.register(
+    "verifyAureliaReleaseSigning"
+) {
+    group = "verification"
+    description = "Validates Aurelia release signing configuration."
+
+    doLast {
+        if (!hasReleaseSigning) {
+            throw new GradleException(
+                "Missing Aurelia release signing environment variables."
+            )
+        }
+
+        if (!file(releaseSigning.storeFile).isFile()) {
+            throw new GradleException(
+                "Aurelia release keystore does not exist."
+            )
+        }
+
+        logger.lifecycle(
+            "Aurelia release signing configuration verified."
+        )
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name in [
+        "preReleaseBuild",
+        "validateSigningRelease",
+        "packageRelease",
+        "bundleRelease",
+        "assembleRelease"
+    ]) {
+        task.dependsOn(verifyAureliaReleaseSigning)
+    }
+}
