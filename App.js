@@ -3706,6 +3706,7 @@ export default function App() {
         active={tab}
         color={t.text}
         dim={t.dim}
+        accentColor={t.primary}
         onSelect={selectTab}
         style={{ backgroundColor: t.bg, borderColor: t.line }}
       />

@@ -34,48 +34,110 @@ const GlassButton = React.memo(
   },
 );
 
-const BottomNav = ({
+const BottomNav = React.memo(({
   active,
-  color = "#FFFFFF",
-  dim = "#B4B4B8",
+  color = "#F5F2EB",
+  dim = "#B3AFA7",
+  accentColor = "#D8B978",
   onSelect,
   style,
 }) => (
   <View style={[styles.bottomNav, style]}>
-    {NAV.map(([label, icon, accent]) => (
-      <Pressable
-        key={label}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: active === label }}
-        onPress={() => onSelect(label)}
-        style={styles.navItem}
-      >
-        <LineIcon name={icon} size={24} color={color} accent={accent} />
-        <Text
-          style={[styles.navLabel, { color: active === label ? color : dim }]}
+    {NAV.map(([label, icon]) => {
+      const selected = active === label;
+      const foreground = selected ? accentColor : dim;
+
+      return (
+        <Pressable
+          key={label}
+          accessibilityRole="tab"
+          accessibilityLabel={label}
+          accessibilityState={{ selected }}
+          onPress={() => onSelect(label)}
+          style={({ pressed }) => [
+            styles.navItem,
+            { opacity: pressed ? 0.65 : 1 },
+          ]}
         >
-          {label === "Playlists" ? "Playlist" : label}
-        </Text>
-      </Pressable>
-    ))}
+          <View
+            style={[
+              styles.navIndicator,
+              {
+                backgroundColor: selected
+                  ? accentColor
+                  : "transparent",
+              },
+            ]}
+          />
+
+          <View
+            style={[
+              styles.navIcon,
+              selected && {
+                backgroundColor: "rgba(216,185,120,0.10)",
+              },
+            ]}
+          >
+            <LineIcon
+              name={icon}
+              size={23}
+              color={foreground}
+              accent={foreground}
+            />
+          </View>
+
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.navLabel,
+              {
+                color: selected ? color : dim,
+                fontWeight: selected ? "700" : "500",
+              },
+            ]}
+          >
+            {label}
+          </Text>
+        </Pressable>
+      );
+    })}
   </View>
-);
+));
 
 const styles = StyleSheet.create({
   bottomNav: {
-    height: 68,
+    minHeight: 72,
     flexDirection: "row",
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 8,
+    paddingBottom: 5,
   },
   navItem: {
     flex: 1,
+    minHeight: 64,
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
+    position: "relative",
+  },
+  navIndicator: {
+    position: "absolute",
+    top: 0,
+    width: 22,
+    height: 2,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2,
+  },
+  navIcon: {
+    width: 46,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
   },
   navLabel: {
     fontSize: 11,
+    letterSpacing: 0.15,
   },
 });
 
