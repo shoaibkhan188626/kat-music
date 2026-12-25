@@ -1265,6 +1265,11 @@ export default function App() {
       saving = true;
 
       try {
+        await runPlaybackOperation("resumeSnapshot", async () => {
+          if (cancelled || restoringRef.current) {
+            return;
+          }
+
         const track = await TrackPlayer.getActiveTrack();
 
         if (!track?.id) {
@@ -1277,7 +1282,7 @@ export default function App() {
 
         if (
           cancelled ||
-          (restoringRef.current || isPlaybackBusy()) ||
+          restoringRef.current ||
           !confirmed?.id ||
           String(track.id) !== String(confirmed.id)
         ) {
@@ -1308,6 +1313,7 @@ export default function App() {
           "kat.resume",
           JSON.stringify(snapshot),
         );
+        });
       } catch (error) {
         console.warn("[Aurelia] Resume snapshot failed", error);
       } finally {
