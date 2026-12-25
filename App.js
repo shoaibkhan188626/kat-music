@@ -6,6 +6,7 @@ import {
 } from "./src/theme/colors";
 import AccentPicker from "./src/components/AccentPicker";
 import SoundStudio from "./src/components/SoundStudio";
+import PlaylistManager from "./src/components/PlaylistManager";
 
 import {
   migratePlaylists,
@@ -13,6 +14,9 @@ import {
   createPlaylistRecord,
   renamePlaylist,
   addPlaylistTracks,
+  removePlaylistTracks,
+  movePlaylistTrack,
+  setPlaylistDescription,
 } from "./src/features/playlists/playlistEngine";
 import LyricsManager, {
   lyricsStore,
@@ -170,7 +174,12 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [group, setGroup] = useState(null); // {type,name,tracks}
   const [favs, setFavs] = useState([]);
-  const [playlists, setPlaylists] = useState([]); // {id,name,ids:[]}
+  const [playlists, setPlaylists] = useState([]);
+  const [managedPlaylistId, setManagedPlaylistId] = useState(null);
+
+  const managedPlaylist = playlists.find(
+    item => item.id === managedPlaylistId,
+  );
   const [counts, setCounts] = useState({});
   const [recent, setRecent] = useState([]);
   const [lastPlayedAt, setLastPlayedAt] = useState({});
@@ -2647,10 +2656,17 @@ export default function App() {
             const list = item.ids.map((id) => byId[id]).filter(Boolean);
             return (
               <Pressable
-                onPress={() =>
-                  list.length &&
-                  setGroup({ type: "Playlist", name: item.name, list })
-                }
+                onPress={() => {
+                  if (list.length) {
+                    setGroup({
+                      type: "Playlist",
+                      name: item.name,
+                      list,
+                    });
+                  } else if (storageReadyRef.current) {
+                    setManagedPlaylistId(item.id);
+                  }
+                }}
                 onLongPress={() =>
                   setMenu({
                     title: item.name,
@@ -2704,6 +2720,15 @@ export default function App() {
                               );
                             },
                           }),
+                      },
+                      {
+                        label: "Manage playlist",
+                        icon: "queue",
+                        onPress: () => {
+                          if (storageReadyRef.current) {
+                            setManagedPlaylistId(item.id);
+                          }
+                        },
                       },
                       {
                         label: "Export M3U",
@@ -4254,6 +4279,84 @@ export default function App() {
       />
 
       {renderPlayer()}
+
+      {managedPlaylist && (
+        <PlaylistManager
+          key={managedPlaylist.id}
+          playlist={managedPlaylist}
+          tracks={allTracks}
+          byId={byId}
+          theme={t}
+          onClose={() => setManagedPlaylistId(null)}
+          onMove={(trackId, direction) => {
+            if (!storageReadyRef.current) return;
+
+            const now = Date.now();
+
+            setPlaylists(previous => {
+              const playlist = previous.find(
+                item => item.id === managedPlaylistId,
+              );
+
+              if (!playlist) return previous;
+
+              const index = playlist.ids.indexOf(trackId);
+
+              if (index < 0) return previous;
+
+              return movePlaylistTrack(
+                previous,
+                playlist.id,
+                trackId,
+                index + direction,
+                now,
+              );
+            });
+          }}
+          onRemove={ids => {
+            if (!storageReadyRef.current) return;
+
+            const now = Date.now();
+
+            setPlaylists(previous =>
+              removePlaylistTracks(
+                previous,
+                managedPlaylistId,
+                ids,
+                now,
+              ),
+            );
+          }}
+          onAdd={ids => {
+            if (!storageReadyRef.current) return;
+
+            const now = Date.now();
+
+            setPlaylists(previous =>
+              addPlaylistTracks(
+                previous,
+                managedPlaylistId,
+                ids,
+                now,
+              ),
+            );
+          }}
+          onDescription={description => {
+            if (!storageReadyRef.current) return;
+
+            const now = Date.now();
+
+            setPlaylists(previous =>
+              setPlaylistDescription(
+                previous,
+                managedPlaylistId,
+                description,
+                now,
+              ),
+            );
+          }}
+        />
+      )}
       {renderSettings()}
       {renderStats()}
 
