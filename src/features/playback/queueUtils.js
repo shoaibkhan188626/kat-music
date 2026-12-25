@@ -7,4 +7,37 @@ const shuffleArr = (a) => {
   return x;
 };
 
-export { shuffleArr };
+function toPlayerTrack(track) {
+  return {
+    id: String(track.id),
+    url: track.url,
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    artwork: track.artwork,
+    duration: track.duration,
+  };
+}
+
+function clampQueueIndex(index, length) {
+  const requested = Number(index);
+
+  if (
+    !Number.isFinite(requested) ||
+    !Number.isInteger(length) ||
+    length <= 0
+  ) {
+    return 0;
+  }
+
+  return Math.max(
+    0,
+    Math.min(Math.trunc(requested), length - 1),
+  );
+}
+
+export {
+  shuffleArr,
+  toPlayerTrack,
+  clampQueueIndex,
+};

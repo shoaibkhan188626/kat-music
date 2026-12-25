@@ -17,7 +17,11 @@ import {
   searchLibrary,
 } from "./src/features/library/libraryUtils";
 
-import { shuffleArr } from "./src/features/playback/queueUtils";
+import {
+  shuffleArr,
+  toPlayerTrack,
+  clampQueueIndex,
+} from "./src/features/playback/queueUtils";
 
 import React, {
   useCallback,
@@ -1363,17 +1367,7 @@ export default function App() {
     };
   }, [ab.a, ab.b, current?.id]);
 
-  function toPlayerTrack(x) {
-    return {
-      id: String(x.id),
-      url: x.url,
-      title: x.title,
-      artist: x.artist,
-      album: x.album,
-      artwork: x.artwork,
-      duration: x.duration,
-    };
-  }
+
 
   const playList = useCallback(
     (list, startIndex = 0, shouldOpenPlayer = false) => runPlaybackOperation("playList", async () => {
@@ -1386,17 +1380,10 @@ export default function App() {
         throw new Error("Playlist contains an invalid audio source");
       }
 
-      const requestedIndex = Number(startIndex);
-
-      const safeIndex = Number.isFinite(requestedIndex)
-        ? Math.max(
-            0,
-            Math.min(
-              Math.trunc(requestedIndex),
-              playable.length - 1,
-            ),
-          )
-        : 0;
+      const safeIndex = clampQueueIndex(
+        startIndex,
+        playable.length,
+      );
 
       skipDirection = 1;
 
