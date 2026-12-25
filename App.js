@@ -89,13 +89,11 @@ import { calculateStatistics } from "./src/features/insights/statistics";
 
 import {
   createListeningHistory,
-  pruneListeningHistory,
-  recordListening,
 } from "./src/features/insights/listeningHistory";
 
 import {
-  listeningChannel,
-} from "./src/services/listeningChannel";
+  analyticsStore,
+} from "./src/services/analyticsStore";
 
 import { ArtworkImage } from "./src/components/ArtworkComponents";
 
@@ -213,7 +211,7 @@ export default function App() {
     createListeningHistory(),
   );
 
-  const historyDirtyRef = useRef(false);
+  // Analytics persistence is owned by the playback service.
   const [settings, setSettings] = useState({
     haptics: true,
     autoplay: false,
@@ -963,9 +961,7 @@ export default function App() {
     const snapshot = [
       [STORAGE_KEYS.FAVOURITES, JSON.stringify(s.favs)],
       [STORAGE_KEYS.PLAYLISTS, JSON.stringify(s.playlists)],
-      [STORAGE_KEYS.COUNTS, JSON.stringify(s.counts)],
-      [STORAGE_KEYS.RECENT, JSON.stringify(s.recent)],
-      [STORAGE_KEYS.LAST_PLAYED, JSON.stringify(s.lastPlayedAt)],
+      // Analytics keys are managed by analyticsStore.
       [STORAGE_KEYS.SETTINGS, JSON.stringify(s.settings)],
       [STORAGE_KEYS.DARK_MODE, JSON.stringify(s.dark)],
       [STORAGE_KEYS.IMPORTED, JSON.stringify(s.imported)],
@@ -1066,10 +1062,6 @@ export default function App() {
         const keys = [
           STORAGE_KEYS.FAVOURITES,
           STORAGE_KEYS.PLAYLISTS,
-          STORAGE_KEYS.COUNTS,
-          STORAGE_KEYS.RECENT,
-          STORAGE_KEYS.LAST_PLAYED,
-          STORAGE_KEYS.LISTENING_HISTORY,
           STORAGE_KEYS.SETTINGS,
           STORAGE_KEYS.DARK_MODE,
           STORAGE_KEYS.IMPORTED,
@@ -1102,25 +1094,7 @@ export default function App() {
           );
         }
 
-        if (values[STORAGE_KEYS.COUNTS] !== null) {
-          setCounts(values[STORAGE_KEYS.COUNTS]);
-        }
-
-        if (values[STORAGE_KEYS.RECENT] !== null) {
-          setRecent(values[STORAGE_KEYS.RECENT]);
-        }
-
-        if (values[STORAGE_KEYS.LAST_PLAYED] !== null) {
-          setLastPlayedAt(values[STORAGE_KEYS.LAST_PLAYED]);
-        }
-
-        const savedHistory =
-          values[STORAGE_KEYS.LISTENING_HISTORY];
-
-        if (savedHistory) {
-          listeningHistoryRef.current =
-            pruneListeningHistory(savedHistory);
-        }
+        // Analytics are hydrated independently by their repository.
 
         if (values[STORAGE_KEYS.SETTINGS] !== null) {
           setSettings((previous) => ({
@@ -1337,108 +1311,58 @@ export default function App() {
     return () => sub.remove();
   }, [refreshQueue]);
 
-  // Consume service-owned listening samples.
+  // Observe the service-owned analytics repository.
   useEffect(() => {
-    if (!storageReady) return;
+    let cancelled = false;
 
-    return listeningChannel.subscribe(result => {
-      if (!storageReadyRef.current) return;
+    const applySnapshot = snapshot => {
+      if (cancelled || !snapshot) return;
 
-      const id = result.session.id;
-      const timestamp = result.session.sampledAt;
+      listeningHistoryRef.current = snapshot.history;
 
-      if (!id || !Number.isFinite(timestamp)) {
-        return;
-      }
-
-      if (result.elapsedSeconds > 0 || result.qualified) {
-        const previous = listeningHistoryRef.current;
-
-        const next = recordListening(previous, {
-          elapsedSeconds: result.elapsedSeconds,
-          qualified: result.qualified,
-          now: timestamp,
-        });
-
-        if (next !== previous) {
-          listeningHistoryRef.current = next;
-          historyDirtyRef.current = true;
-        }
-      }
-
-      if (result.qualified) {
-        setCounts(previous => ({
-          ...previous,
-          [id]: (previous[id] || 0) + 1,
-        }));
-
-        setRecent(previous =>
-          [id, ...previous.filter(
-            item => item !== id,
-          )].slice(0, 100),
-        );
-
-        setLastPlayedAt(previous => ({
-          ...previous,
-          [id]: timestamp,
-        }));
-      }
-    });
-  }, [storageReady]);
-
-  // Flush listening history independently of UI state.
-  useEffect(() => {
-    if (!storageReady) return;
-
-    let writing = false;
-
-    const flush = async () => {
-      if (
-        writing ||
-        !historyDirtyRef.current ||
-        !storageReadyRef.current
-      ) return;
-
-      writing = true;
-
-      const snapshot = listeningHistoryRef.current;
-
-      try {
-        await AsyncStorage.setItem(
-          STORAGE_KEYS.LISTENING_HISTORY,
-          JSON.stringify(snapshot),
-        );
-
-        if (listeningHistoryRef.current === snapshot) {
-          historyDirtyRef.current = false;
-        }
-      } catch (error) {
-        console.warn(
-          "[Aurelia] Listening history save failed",
-          error,
-        );
-      } finally {
-        writing = false;
-      }
+      setCounts(snapshot.counts);
+      setRecent(snapshot.recent);
+      setLastPlayedAt(snapshot.lastPlayedAt);
     };
 
-    const timer = setInterval(flush, 15000);
+    const unsubscribe =
+      analyticsStore.subscribe(applySnapshot);
+
+    const refresh = () => {
+      analyticsStore.initialize()
+        .then(applySnapshot)
+        .catch(error => {
+          console.warn(
+            "[Aurelia] Analytics hydration failed",
+            error,
+          );
+        });
+    };
+
+    refresh();
 
     const subscription = AppState.addEventListener(
       "change",
-      next => {
-        if (next !== "active") {
-          flush();
+      state => {
+        if (state === "active") {
+          refresh();
+        } else {
+          analyticsStore.flush().catch(error => {
+            console.warn(
+              "[Aurelia] Analytics flush failed",
+              error,
+            );
+          });
         }
       },
     );
 
     return () => {
-      clearInterval(timer);
+      cancelled = true;
+      unsubscribe();
       subscription.remove();
-      flush();
     };
-  }, [storageReady]);
+  }, []);
 
   // Persist consistent native playback snapshots.
   useEffect(() => {
