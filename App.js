@@ -1335,19 +1335,41 @@ export default function App() {
 
         usedIds.add(id);
 
+        let metadata = {};
+
+        if (typeof KatLibrary?.readAudioMetadata === "function") {
+          try {
+            metadata =
+              (await KatLibrary.readAudioMetadata(localPath)) || {};
+          } catch (error) {
+            console.warn(
+              "[Aurelia] Imported metadata unavailable",
+              error,
+            );
+          }
+        }
+
+        const fallbackTitle =
+          (file.name || "Imported track")
+            .replace(/\.[^.]+$/, "") || "Imported track";
+
         added.push({
           id,
-          title: (file.name || "Imported track").replace(/\.[^.]+$/, ""),
-          artist: "Imported",
-          album: "Imported files",
-          duration: 0,
+          title: metadata.title || fallbackTitle,
+          artist: metadata.artist || "Unknown artist",
+          album: metadata.album || "Unknown album",
+          duration: Number.isFinite(metadata.duration)
+            ? Math.max(0, metadata.duration)
+            : 0,
           url: file.fileCopyUri,
           sourceUri: file.uri,
-          artwork: null,
+          artwork: metadata.artwork || null,
           path: localPath,
-          size: file.size || 0,
+          size: Number.isFinite(metadata.size)
+            ? Math.max(0, metadata.size)
+            : file.size || 0,
           dateAdded: Date.now() / 1000,
-          mime: file.type || "",
+          mime: metadata.mime || file.type || "",
         });
       }
 
