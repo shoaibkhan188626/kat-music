@@ -1637,7 +1637,7 @@ export default function App() {
           label: "Play next",
           icon: "next",
           hint: "Queue right after the current song",
-          onPress: async () => {
+          onPress: () => runPlaybackOperation("queueEdit", async () => {
             const idx = await TrackPlayer.getActiveTrackIndex().catch(
               () => null,
             );
@@ -1647,17 +1647,17 @@ export default function App() {
             );
             refreshQueue();
             toast("Playing next");
-          },
+          }).catch(() => toast("Queue operation failed")),
         },
         {
           label: "Add to queue",
           icon: "queue",
           hint: "Add to the end of the queue",
-          onPress: async () => {
+          onPress: () => runPlaybackOperation("queueEdit", async () => {
             await TrackPlayer.add(toPlayerTrack(track));
             refreshQueue();
             toast("Added to queue");
-          },
+          }).catch(() => toast("Queue operation failed")),
         },
         {
           label: favs.includes(id)
@@ -2265,10 +2265,10 @@ export default function App() {
                       <Text style={{ color: t.text }}>Export M3U</Text>
                     </Pressable>
                     <Pressable
-                      onPress={async () => {
+                      onPress={() => runPlaybackOperation("queueEdit", async () => {
                         await TrackPlayer.reset();
                         refreshQueue();
-                      }}
+                      }).catch(() => toast("Queue operation failed"))}
                       style={styles.chipBtn}
                     >
                       <Text style={{ color: DESTRUCTIVE }}>Clear</Text>
@@ -2291,32 +2291,32 @@ export default function App() {
               <TrackRow {...rowProps(item, index, qTracks)} />
               <View style={styles.queueActions}>
                 <Pressable
-                  onPress={async () => {
+                  onPress={() => runPlaybackOperation("queueEdit", async () => {
                     if (index > 0) {
                       await TrackPlayer.move(index, index - 1);
                       refreshQueue();
-                    }
+                    }).catch(() => toast("Queue operation failed"))
                   }}
                 >
                   <Text style={{ color: t.dim }}>Move up</Text>
                 </Pressable>
                 <Pressable
-                  onPress={async () => {
+                  onPress={() => runPlaybackOperation("queueEdit", async () => {
                     if (index < qTracks.length - 1) {
                       await TrackPlayer.move(index, index + 1);
                       refreshQueue();
-                    }
+                    }).catch(() => toast("Queue operation failed"))
                   }}
                 >
                   <Text style={{ color: t.dim }}>Move down</Text>
                 </Pressable>
                 <Pressable
-                  onPress={async () => {
+                  onPress={() => runPlaybackOperation("queueEdit", async () => {
                     await TrackPlayer.remove(index);
                     refreshQueue();
                     setUndo({ track: item, index });
                     setTimeout(() => setUndo(null), 5000);
-                  }}
+                  }).catch(() => toast("Queue operation failed"))}
                 >
                   <Text style={{ color: DESTRUCTIVE }}>Remove</Text>
                 </Pressable>
@@ -3571,11 +3571,11 @@ export default function App() {
             Removed {undo.track.title}
           </Text>
           <Pressable
-            onPress={async () => {
+            onPress={() => runPlaybackOperation("queueEdit", async () => {
               await TrackPlayer.add(toPlayerTrack(undo.track), undo.index);
               refreshQueue();
               setUndo(null);
-            }}
+            }).catch(() => toast("Queue operation failed"))}
           >
             <Text style={{ color: t.primary, fontWeight: "700" }}>UNDO</Text>
           </Pressable>
