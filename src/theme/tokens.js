@@ -1,7 +1,7 @@
 import { Dimensions } from "react-native";
 
-const CORAL = "#7CE7C1"; // Aurelia mint accent — component sheet token --accent
-const GOLD_SOFT = "rgba(124,231,193,0.12)";
+const CORAL = "#D8B978"; // Aurelia champagne gold
+const GOLD_SOFT = "rgba(216,185,120,0.12)";
 const DESTRUCTIVE = "#EF4444";
 const VERSION = "15.8.0";
 // Bauhaus player (v15.8.0): true black, pure geometry, one red accent.
@@ -23,29 +23,29 @@ const NAV = [
 // Aurelia / Obsidian tokens from the three HTML designs (code.html, DeepSeek, kat-music.html)
 const THEMES = {
   dark: {
-    bg: "#050607",
-    card: "#0E1014",
-    card2: "#151920",
-    text: "#F5F7FA",
-    dim: "#A8B0BD",
-    faint: "#6F7887",
-    line: "rgba(255,255,255,0.08)",
-    chip: "#151920",
-    input: "#0E1014",
-    primary: "#7CE7C1",
-    onPrimary: "#04120E",
+    bg: "#090909",
+    card: "#121212",
+    card2: "#1C1C1C",
+    text: "#F5F2EB",
+    dim: "#B3AFA7",
+    faint: "#96928A",
+    line: "rgba(255,255,255,0.09)",
+    chip: "#1C1C1C",
+    input: "#151515",
+    primary: "#D8B978",
+    onPrimary: "#171209",
   },
   light: {
-    bg: "#F4F1EB",
+    bg: "#F5F2EB",
     card: "#FFFDF8",
-    card2: "#EDE6DA",
-    text: "#171512",
-    dim: "#6E675C",
-    faint: "#9A917F",
-    line: "rgba(23,21,18,0.10)",
-    chip: "#EDE6DA",
+    card2: "#EAE4D8",
+    text: "#1B1915",
+    dim: "#686258",
+    faint: "#756D60",
+    line: "rgba(27,25,21,0.12)",
+    chip: "#EAE4D8",
     input: "#FFFDF8",
-    primary: "#0B7A5C",
+    primary: "#79571F",
     onPrimary: "#FFFFFF",
   },
 };

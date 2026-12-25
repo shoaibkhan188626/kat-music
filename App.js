@@ -3417,7 +3417,7 @@ export default function App() {
                 styles.chip,
                 {
                   backgroundColor:
-                    chip === c ? "rgba(124,231,193,0.14)" : t.chip,
+                    chip === c ? "rgba(216,185,120,0.14)" : t.chip,
                   borderColor: chip === c ? t.primary : t.line,
                 },
               ]}
@@ -3800,7 +3800,7 @@ export default function App() {
                         {
                           backgroundColor: item.danger
                             ? "rgba(239,68,68,0.12)"
-                            : "rgba(124,231,193,0.10)",
+                            : "rgba(216,185,120,0.10)",
                           borderColor: t.line,
                         },
                       ]}
