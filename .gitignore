@@ -1,76 +1,126 @@
-# OSX
-#
-.DS_Store
 
-# Xcode
-#
-build/
-*.pbxuser
-!default.pbxuser
-*.mode1v3
-!default.mode1v3
-*.mode2v3
-!default.mode2v3
-*.perspectivev3
-!default.perspectivev3
-xcuserdata
-*.xccheckout
-*.moved-aside
-DerivedData
-*.hmap
-*.ipa
-*.xcuserstate
-**/.xcode.env.local
+# ==========================================
+# Kat Music - React Native
+# ==========================================
 
-# Android/IntelliJ
-#
-build/
-.idea
-.gradle
-local.properties
-*.iml
-*.hprof
-.cxx/
-*.keystore
-
-# node.js
-#
+# Node.js
 node_modules/
-npm-debug.log
-yarn-error.log
+.npm/
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.tsbuildinfo
 
-# fastlane
-#
-# It is recommended to not store the screenshots in the git repo. Instead, use fastlane to re-generate the
-# screenshots whenever they are needed.
-# For more information about the recommended setup visit:
-# https://docs.fastlane.tools/best-practices/source-control/
-
-**/fastlane/report.xml
-**/fastlane/Preview.html
-**/fastlane/screenshots
-**/fastlane/test_output
-
-# Bundle artifact
-*.jsbundle
-
-# Ruby / CocoaPods
-**/Pods/
-/vendor/bundle/
-
-# Temporary files created by Metro to check the health of the file watcher
+# React Native / Metro
 .metro-health-check*
+.metro-cache/
+.react-native/
+.expo/
+.expo-shared/
+*.jsbundle
+*.hprof
 
-# testing
-/coverage
-
-# Yarn
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/sdks
-!.yarn/versions
+# Android
+.gradle/
+.kotlin/
+**/build/
+android/local.properties
+android/.idea/
+android/.cxx/
+android/app/.cxx/
+android/app/.externalNativeBuild/
+android/app/src/main/assets/index.android.bundle
+android/app/src/main/res/drawable-*/node_modules_*
+android/app/src/main/res/raw/node_modules_*
 *.apk
 *.aab
+*.ap_
+*.dex
+*.class
+
+# Signing credentials
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+keystore.properties
+signing.properties
+
+# iOS
+ios/Pods/
+ios/build/
+ios/DerivedData/
+ios/.xcode.env.local
+*.xcuserstate
+xcuserdata/
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# Environment variables and credentials
+.env
 .env.*
+!.env.example
+!.env.template
+creds.env
+credentials.json
+secrets.json
+service-account*.json
+
+# Testing and coverage
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+junit.xml
+
+# Build and distribution
+dist/
+out/
+release/
+releases/
+*.map
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+.cache/
+tmp/
+temp/
+
+# IDEs and editors
+.idea/
+.vscode/
+*.iml
+*.sublime-project
+*.sublime-workspace
+.history/
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+.directory
+
+# AI development tools - local configuration
+.claude/settings.local.json
+.cursor/cache/
+.aider*
