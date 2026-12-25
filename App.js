@@ -1090,8 +1090,18 @@ export default function App() {
 
   const refreshQueue = useCallback(async () => {
     try {
-      setQueue(await TrackPlayer.getQueue());
-    } catch (e) {}
+      const nativeQueue = await TrackPlayer.getQueue();
+
+      if (!Array.isArray(nativeQueue)) {
+        throw new Error("Invalid native playback queue");
+      }
+
+      setQueue(nativeQueue);
+      return nativeQueue;
+    } catch (error) {
+      console.warn("[Aurelia] Queue refresh failed", error);
+      return null;
+    }
   }, []);
 
   // Qualified listening statistics.
