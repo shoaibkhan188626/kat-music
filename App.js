@@ -986,41 +986,93 @@ export default function App() {
     };
   }, []);
 
-  // restore queue paused (never autoplay unless setting on)
+  // Restore playback without replacing an active native queue.
   const restoredRef = useRef(false);
+  const restoringRef = useRef(false);
+
   useEffect(() => {
-    if (restoredRef.current || !allTracks.length || !continueTrack) {
+    if (
+      !storageReady ||
+      loading ||
+      restoredRef.current ||
+      restoringRef.current ||
+      !allTracks.length ||
+      !continueTrack?.track
+    ) {
       return;
     }
-    restoredRef.current = true;
-    (async () => {
-      const ids = (continueTrack.queueIds || [continueTrack.track.id]).map(
-        String,
-      );
-      const list = ids.map((id) => byId[id]).filter(Boolean);
-      if (!list.length) {
-        return;
+
+    restoringRef.current = true;
+
+    const restore = async () => {
+      try {
+        await setupPlayer();
+
+        const existingQueue = await TrackPlayer.getQueue();
+
+        if (existingQueue.length > 0) {
+          restoredRef.current = true;
+          await refreshQueue();
+          return;
+        }
+
+        const savedId = String(continueTrack.track.id);
+        const ids = (
+          continueTrack.queueIds || [savedId]
+        ).map(String);
+
+        const list = ids.map((id) => byId[id]).filter(Boolean);
+
+        const index = list.findIndex(
+          (track) => String(track.id) === savedId,
+        );
+
+        if (!list.length || index < 0) {
+          return;
+        }
+
+        await TrackPlayer.add(list.map(toPlayerTrack));
+        await TrackPlayer.skip(index);
+
+        const position = Number(continueTrack.position);
+
+        if (Number.isFinite(position) && position > 0) {
+          const duration = Number(list[index].duration);
+
+          await TrackPlayer.seekTo(
+            duration > 0
+              ? Math.min(position, duration)
+              : position,
+          );
+        }
+
+        await TrackPlayer.setRate(settings.speed || 1);
+
+        if (settings.autoplay) {
+          await TrackPlayer.play();
+        } else {
+          await TrackPlayer.pause();
+        }
+
+        restoredRef.current = true;
+        await refreshQueue();
+      } catch (error) {
+        console.warn("[Aurelia] Playback restoration failed", error);
+      } finally {
+        restoringRef.current = false;
       }
-      const idx = Math.max(
-        0,
-        list.findIndex((x) => String(x.id) === String(continueTrack.track.id)),
-      );
-      await TrackPlayer.reset();
-      await TrackPlayer.add(list.map(toPlayerTrack));
-      await TrackPlayer.skip(idx);
-      if (continueTrack.position > 3) {
-        await TrackPlayer.seekTo(continueTrack.position);
-      }
-      await TrackPlayer.setRate(settings.speed || 1).catch(() => {});
-      if (settings.autoplay) {
-        await TrackPlayer.play();
-      } else {
-        await TrackPlayer.pause();
-      }
-      refreshQueue();
-    })().catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allTracks.length, continueTrack]);
+    };
+
+    restore();
+  }, [
+    storageReady,
+    loading,
+    allTracks,
+    byId,
+    continueTrack,
+    settings.speed,
+    settings.autoplay,
+  ]);
 
   useEffect(() => {
     if (!current || !queue.length) {
