@@ -6,6 +6,12 @@ import {
 } from "./src/theme/colors";
 import AccentPicker from "./src/components/AccentPicker";
 import SoundStudio from "./src/components/SoundStudio";
+import SynchronizedLyrics from "./src/components/SynchronizedLyrics";
+
+import {
+  loadLocalLyrics,
+  createLyricsRequestGate,
+} from "./src/features/lyrics/lyricsRepository";
 import { createSessionEqualizer } from "./src/services/sessionEqualizer";
 import { createRetryBudget } from "./src/services/retryBudget";
 
@@ -519,7 +525,25 @@ export default function App() {
   closeSheetRef.current = closeSheet;
   const [prompt, setPrompt] = useState(null); // {title, value, onSubmit}
   const [details, setDetails] = useState(null);
-  const [lyrics, setLyrics] = useState(null);
+  const [lyrics, setLyricsState] = useState(null);
+
+  const lyricsRequestRef = useRef(null);
+
+  if (!lyricsRequestRef.current) {
+    lyricsRequestRef.current = createLyricsRequestGate();
+  }
+
+  const setLyrics = value => {
+    if (value === null) {
+      lyricsRequestRef.current.cancel();
+    }
+
+    setLyricsState(value);
+  };
+
+  useEffect(() => {
+    return () => lyricsRequestRef.current.cancel();
+  }, []);
   const [showSettings, setShowSettings] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [undo, setUndoState] = useState(null);
@@ -1936,23 +1960,39 @@ export default function App() {
     }
   };
 
-  const showLyrics = async (track) => {
-    let text = null;
-    if (track.path) {
-      for (const ext of [".lrc", ".txt"]) {
-        const p = track.path.replace(/\.[^.]+$/, ext);
-        try {
-          if (await RNFS.exists(p)) {
-            text = await RNFS.readFile(p, "utf8");
-            break;
-          }
-        } catch (e) {}
-      }
-    }
-    setLyrics({
+  const showLyrics = async track => {
+    if (!track) return;
+
+    const gate = lyricsRequestRef.current;
+    const request = gate.begin();
+
+    setLyricsState({
       track,
-      text: text ? text.replace(/\[\d+:\d+(\.\d+)?\]/g, "") : null,
+      loading: true,
     });
+
+    try {
+      const result = await loadLocalLyrics(RNFS, track);
+
+      if (!gate.isCurrent(request)) return;
+
+      setLyricsState({
+        track,
+        ...result,
+        loading: false,
+      });
+    } catch (error) {
+      if (!gate.isCurrent(request)) return;
+
+      console.warn("[Aurelia] Lyrics loading failed", error);
+
+      setLyricsState({
+        track,
+        type: "empty",
+        loading: false,
+        error: "Unable to load local lyrics",
+      });
+    }
   };
 
   const exportM3U = async (name, list) => {
@@ -4409,15 +4449,12 @@ export default function App() {
               </Text>
             </View>
           </View>
-          <ScrollView
-            contentContainerStyle={{ padding: 22, paddingBottom: 60 }}
-          >
-            <Text style={{ color: "#FAFAFA", fontSize: 19, lineHeight: 30 }}>
-              {lyrics && lyrics.text
-                ? lyrics.text
-                : "No lyrics file found.\n\nPlace a .lrc or .txt file with the same name next to the song and Aurelia will show it here."}
-            </Text>
-          </ScrollView>
+          {lyrics && (
+            <SynchronizedLyrics
+              lyrics={lyrics}
+              accent={playerControlAccent}
+            />
+          )}
         </View>
       </Modal>
     </View>
