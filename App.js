@@ -49,7 +49,6 @@ import {
 } from "./src/services/audioSession";
 
 import {
-  createCustomEqualizer,
   createCustomProfile,
   isValidCustomProfile,
 } from "./src/services/customEqualizer";
@@ -165,7 +164,6 @@ import {
   EQ_PRESETS,
   normalizePreset,
   getPresetLabel,
-  createEqualizerController,
 } from "./src/services/equalizer";
 
 const { KatLibrary, KatExtras } = NativeModules;

@@ -11,6 +11,10 @@ import {
   analyticsStore,
 } from "./analyticsStore";
 
+import {
+  runtimeDiagnostics,
+} from "./runtimeDiagnostics";
+
 let controller = null;
 let subscriptions = [];
 let retryTimer = null;
@@ -40,8 +44,8 @@ export function stopPlaybackListening() {
   controller = null;
 
   return analyticsStore.flush().catch(error => {
-    console.warn(
-      "[Aurelia] Final analytics checkpoint failed",
+    runtimeDiagnostics.report(
+      "analytics-final-checkpoint",
       error,
     );
   });
@@ -90,8 +94,8 @@ export function startPlaybackListening() {
       ),
     );
 
-    console.warn(
-      "[Aurelia] Analytics persistence unavailable",
+    runtimeDiagnostics.report(
+      "analytics-persistence",
       error,
     );
 
