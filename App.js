@@ -1437,21 +1437,85 @@ export default function App() {
     };
   }, [storageReady]);
 
-  // A-B repeat + sleep fade
+  // Track-bound, serialized A-B repeat.
   useEffect(() => {
-    if (ab.a === null || ab.b === null) {
+    const start = ab.a;
+    const end = ab.b;
+    const expectedId = current?.id;
+
+    if (
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      start < 0 ||
+      end <= start ||
+      expectedId == null
+    ) {
       return undefined;
     }
-    const id = setInterval(async () => {
-      const pos = (
-        await TrackPlayer.getProgress().catch(() => ({ position: 0 }))
-      ).position;
-      if (pos >= ab.b) {
-        TrackPlayer.seekTo(ab.a).catch(() => {});
+
+    let cancelled = false;
+    let pending = false;
+
+    const tick = async () => {
+      if (
+        cancelled ||
+        pending ||
+        isPlaybackBusy()
+      ) {
+        return;
       }
-    }, 300);
-    return () => clearInterval(id);
-  }, [ab]);
+
+      pending = true;
+
+      try {
+        await runPlaybackOperation(
+          "abRepeat",
+          async () => {
+            if (cancelled) {
+              return;
+            }
+
+            const track = await TrackPlayer.getActiveTrack();
+
+            if (
+              !track ||
+              String(track.id) !== String(expectedId)
+            ) {
+              return;
+            }
+
+            const state = await TrackPlayer.getPlaybackState();
+
+            if (state.state !== State.Playing) {
+              return;
+            }
+
+            const progress = await TrackPlayer.getProgress();
+            const confirmed = await TrackPlayer.getActiveTrack();
+
+            if (
+              !cancelled &&
+              String(confirmed?.id) === String(expectedId) &&
+              progress.position >= end
+            ) {
+              await TrackPlayer.seekTo(start);
+            }
+          },
+        );
+      } catch (error) {
+        console.warn("[Aurelia] A-B repeat failed", error);
+      } finally {
+        pending = false;
+      }
+    };
+
+    const timer = setInterval(tick, 300);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [ab.a, ab.b, current?.id]);
 
   function toPlayerTrack(x) {
     return {
