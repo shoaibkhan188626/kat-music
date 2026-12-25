@@ -1,87 +1,226 @@
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
-  ActivityIndicator, Alert, Animated, AppState, BackHandler, Dimensions, Easing, FlatList, Image,
-  Modal, NativeModules, PanResponder, PermissionsAndroid, Platform, Pressable,
-  ScrollView, Share, StatusBar, StyleSheet, Switch, Text, TextInput,
-  ToastAndroid, Vibration, View,
-} from 'react-native';
+  ActivityIndicator,
+  Alert,
+  Animated,
+  AppState,
+  BackHandler,
+  Dimensions,
+  Easing,
+  FlatList,
+  Image,
+  Modal,
+  NativeModules,
+  PanResponder,
+  PermissionsAndroid,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StatusBar,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  ToastAndroid,
+  Vibration,
+  View,
+} from "react-native";
 import TrackPlayer, {
-  AppKilledPlaybackBehavior, Capability, Event, RepeatMode, State,
-  useActiveTrack, usePlaybackState, useProgress,
-} from 'react-native-track-player';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import DocumentPicker from 'react-native-document-picker';
-import RNFS from 'react-native-fs';
-import Icon from './src/icons';
-import BauhausProgressRing from './src/components/BauhausProgressRing';
-import PlayerWaveform from './src/components/PlayerWaveform';
-import AmberArtwork from './src/components/AmberArtwork';
-import LineIcon from './src/components/LineIcons';
+  AppKilledPlaybackBehavior,
+  Capability,
+  Event,
+  RepeatMode,
+  State,
+  useActiveTrack,
+  usePlaybackState,
+  useProgress,
+} from "react-native-track-player";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import DocumentPicker from "react-native-document-picker";
+import RNFS from "react-native-fs";
+import Icon from "./src/icons";
+import BauhausProgressRing from "./src/components/BauhausProgressRing";
+import PlayerWaveform from "./src/components/PlayerWaveform";
+import AmberArtwork from "./src/components/AmberArtwork";
+import LineIcon from "./src/components/LineIcons";
 
-const {KatLibrary, KatExtras} = NativeModules;
+const { KatLibrary, KatExtras } = NativeModules;
 let skipDirection = 1; // +1 next (slide from right), -1 previous (from left)
-const CORAL = '#7CE7C1'; // Aurelia mint accent — component sheet token --accent
-const GOLD_SOFT = 'rgba(124,231,193,0.12)';
-const DESTRUCTIVE = '#EF4444';
-const VERSION = '15.8.0';
+const CORAL = "#7CE7C1"; // Aurelia mint accent — component sheet token --accent
+const GOLD_SOFT = "rgba(124,231,193,0.12)";
+const DESTRUCTIVE = "#EF4444";
+const VERSION = "15.8.0";
 // Bauhaus player (v15.8.0): true black, pure geometry, one red accent.
 // No blurred-artwork backdrop, no glass, no decoration.
-const PLAYER_SHADE = '#000000';
-const BAUHAUS_RED = '#E2001A';
-const PLAYER_H = Dimensions.get('window').height;
-const PLAYER_W = Dimensions.get('window').width;
+const PLAYER_SHADE = "#000000";
+const BAUHAUS_RED = "#E2001A";
+const PLAYER_H = Dimensions.get("window").height;
+const PLAYER_W = Dimensions.get("window").width;
 const DIAL_SIZE = Math.min(PLAYER_W - 74, Math.max(230, PLAYER_H * 0.375), 340);
 // Label, icon and accent colour for the bottom navigation.
-const NAV = [['Home', 'home', '#F2C200'], ['Library', 'library', '#3B6BF0'], ['Search', 'search', '#E2001A'], ['Playlists', 'playlist', '#F2C200']];
+const NAV = [
+  ["Home", "home", "#F2C200"],
+  ["Library", "library", "#3B6BF0"],
+  ["Search", "search", "#E2001A"],
+  ["Playlists", "playlist", "#F2C200"],
+];
 
 // shadcn/ui tokens (zinc): background / card / primary / muted / border, radius 0.625rem
 // Aurelia / Obsidian tokens from the three HTML designs (code.html, DeepSeek, kat-music.html)
 const THEMES = {
-  dark: {bg: '#050607', card: '#0E1014', card2: '#151920', text: '#F5F7FA', dim: '#A8B0BD', faint: '#6F7887', line: 'rgba(255,255,255,0.08)', chip: '#151920', input: '#0E1014', primary: '#7CE7C1', onPrimary: '#04120E'},
-  light: {bg: '#F4F1EB', card: '#FFFDF8', card2: '#EDE6DA', text: '#171512', dim: '#6E675C', faint: '#9A917F', line: 'rgba(23,21,18,0.10)', chip: '#EDE6DA', input: '#FFFDF8', primary: '#0B7A5C', onPrimary: '#FFFFFF'},
+  dark: {
+    bg: "#050607",
+    card: "#0E1014",
+    card2: "#151920",
+    text: "#F5F7FA",
+    dim: "#A8B0BD",
+    faint: "#6F7887",
+    line: "rgba(255,255,255,0.08)",
+    chip: "#151920",
+    input: "#0E1014",
+    primary: "#7CE7C1",
+    onPrimary: "#04120E",
+  },
+  light: {
+    bg: "#F4F1EB",
+    card: "#FFFDF8",
+    card2: "#EDE6DA",
+    text: "#171512",
+    dim: "#6E675C",
+    faint: "#9A917F",
+    line: "rgba(23,21,18,0.10)",
+    chip: "#EDE6DA",
+    input: "#FFFDF8",
+    primary: "#0B7A5C",
+    onPrimary: "#FFFFFF",
+  },
 };
 
-const fmt = s => {
-  if (!isFinite(s) || s < 0) { s = 0; }
-  const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
-  return `${m}:${String(sec).padStart(2, '0')}`;
+const fmt = (s) => {
+  if (!isFinite(s) || s < 0) {
+    s = 0;
+  }
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${String(sec).padStart(2, "0")}`;
 };
-const fmtSize = b => !b ? '—' : b > 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;
-const fmtDur = s => `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-const extOf = t => {
-  const src = (t.path || t.mime || '').toLowerCase();
+const fmtSize = (b) =>
+  !b
+    ? "—"
+    : b > 1073741824
+    ? `${(b / 1073741824).toFixed(1)} GB`
+    : b > 1048576
+    ? `${(b / 1048576).toFixed(1)} MB`
+    : `${Math.round(b / 1024)} KB`;
+const fmtDur = (s) =>
+  `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+const extOf = (t) => {
+  const src = (t.path || t.mime || "").toLowerCase();
   const m = src.match(/\.(flac|mp3|m4a|aac|ogg|opus|wav|alac|aiff|wma)$/);
-  if (m) { return m[1].toUpperCase(); }
-  if (src.includes('flac')) { return 'FLAC'; }
-  if (src.includes('mpeg')) { return 'MP3'; }
-  if (src.includes('mp4') || src.includes('m4a')) { return 'M4A'; }
-  if (src.includes('ogg')) { return 'OGG'; }
-  if (src.includes('wav')) { return 'WAV'; }
-  return 'AUDIO';
+  if (m) {
+    return m[1].toUpperCase();
+  }
+  if (src.includes("flac")) {
+    return "FLAC";
+  }
+  if (src.includes("mpeg")) {
+    return "MP3";
+  }
+  if (src.includes("mp4") || src.includes("m4a")) {
+    return "M4A";
+  }
+  if (src.includes("ogg")) {
+    return "OGG";
+  }
+  if (src.includes("wav")) {
+    return "WAV";
+  }
+  return "AUDIO";
 };
-const isLossless = t => ['FLAC', 'WAV', 'ALAC', 'AIFF'].includes(extOf(t));
-const toast = msg => ToastAndroid.show(msg, ToastAndroid.SHORT);
-const shuffleArr = a => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
+const isLossless = (t) => ["FLAC", "WAV", "ALAC", "AIFF"].includes(extOf(t));
+const toast = (msg) => ToastAndroid.show(msg, ToastAndroid.SHORT);
+const shuffleArr = (a) => {
+  const x = [...a];
+  for (let i = x.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [x[i], x[j]] = [x[j], x[i]];
+  }
+  return x;
+};
 
-const CHIPS = ['Songs', 'Favourites', 'Recent', 'Most played', 'Albums', 'Artists', 'Folders', 'Playlists', 'Queue', 'Recently added', 'Rediscover', 'Never played', 'Lossless', 'Long tracks'];
-const SORTS = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['duration', 'Duration'], ['dateAdded', 'Date added'], ['size', 'File size']];
+const CHIPS = [
+  "Songs",
+  "Favourites",
+  "Recent",
+  "Most played",
+  "Albums",
+  "Artists",
+  "Folders",
+  "Playlists",
+  "Queue",
+  "Recently added",
+  "Rediscover",
+  "Never played",
+  "Lossless",
+  "Long tracks",
+];
+const SORTS = [
+  ["title", "Title"],
+  ["artist", "Artist"],
+  ["album", "Album"],
+  ["duration", "Duration"],
+  ["dateAdded", "Date added"],
+  ["size", "File size"],
+];
 
 let playerReady = false;
 async function setupPlayer() {
-  if (playerReady) { return; }
+  if (playerReady) {
+    return;
+  }
   try {
-    await TrackPlayer.setupPlayer({autoHandleInterruptions: true});
-  } catch (e) { /* already setup */ }
+    await TrackPlayer.setupPlayer({ autoHandleInterruptions: true });
+  } catch (e) {
+    /* already setup */
+  }
   await TrackPlayer.updateOptions({
-    android: {appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback},
-    capabilities: [Capability.Play, Capability.Pause, Capability.SkipToNext, Capability.SkipToPrevious, Capability.SeekTo, Capability.Stop, Capability.JumpForward, Capability.JumpBackward],
-    compactCapabilities: [Capability.Play, Capability.Pause, Capability.SkipToNext],
+    android: {
+      appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
+    },
+    capabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+      Capability.SeekTo,
+      Capability.Stop,
+      Capability.JumpForward,
+      Capability.JumpBackward,
+    ],
+    compactCapabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+    ],
     progressUpdateEventInterval: 1,
-    notificationCapabilities: [Capability.Play, Capability.Pause, Capability.SkipToNext, Capability.SkipToPrevious, Capability.SeekTo],
+    notificationCapabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+      Capability.SeekTo,
+    ],
   });
   playerReady = true;
 }
-
 
 // ---- Stable (module-level) animated components ----
 // Defined OUTSIDE App so React never remounts them on App re-renders.
@@ -92,30 +231,61 @@ async function setupPlayer() {
 
 // Artwork with a real fallback: MediaStore hands back an albumart URI even
 // when no art exists, which rendered as blank black cards (Recently added).
-const ArtworkImage = React.memo(({uri, style, iconSize = 22, fallbackBg = '#151920', iconColor = '#A8B0BD', icon = 'album'}) => {
+const ArtworkImage = React.memo(
+  ({
+    uri,
+    style,
+    iconSize = 22,
+    fallbackBg = "#151920",
+    iconColor = "#A8B0BD",
+    icon = "album",
+  }) => {
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+      setFailed(false);
+    }, [uri]);
+    if (!uri || failed) {
+      return (
+        <View
+          style={[style, styles.thumbFallback, { backgroundColor: fallbackBg }]}
+        >
+          <Icon name={icon} size={iconSize} color={iconColor} />
+        </View>
+      );
+    }
+    return (
+      <Image
+        source={{ uri }}
+        fadeDuration={0}
+        onError={() => setFailed(true)}
+        style={style}
+      />
+    );
+  },
+);
+
+// Circular album artwork for the Bauhaus dial.
+const BauhausArtwork = React.memo(({ uri, size }) => {
   const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [uri]);
+  useEffect(() => {
+    setFailed(false);
+  }, [uri]);
+  const circle = {
+    width: size,
+    height: size,
+    borderRadius: size / 2,
+    overflow: "hidden",
+  };
   if (!uri || failed) {
     return (
-      <View style={[style, styles.thumbFallback, {backgroundColor: fallbackBg}]}>
-        <Icon name={icon} size={iconSize} color={iconColor} />
+      <View style={circle}>
+        <AmberArtwork size={size} />
       </View>
     );
   }
-  return <Image source={{uri}} fadeDuration={0} onError={() => setFailed(true)} style={style} />;
-});
-
-// Circular album artwork for the Bauhaus dial.
-const BauhausArtwork = React.memo(({uri, size}) => {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [uri]);
-  const circle = {width: size, height: size, borderRadius: size / 2, overflow: 'hidden'};
-  if (!uri || failed) {
-    return <View style={circle}><AmberArtwork size={size} /></View>;
-  }
   return (
     <Image
-      source={{uri}}
+      source={{ uri }}
       fadeDuration={0}
       resizeMode="cover"
       onError={() => setFailed(true)}
@@ -128,61 +298,92 @@ const BauhausArtwork = React.memo(({uri, size}) => {
 // BauhausProgressRing, elapsed/total time under the dial. Owns the
 // progress tick (200ms) so the rest of the player never re-renders for it;
 // scrubbing previews on the ring and commits the seek on release.
-const BauhausPlayerDial = React.memo(({trackId, playing, waveform, durationFallback, artworkUri, onArtworkPress, onArtworkLongPress, onZone}) => {
-  const progress = useProgress(200);
-  const dur = progress.duration || durationFallback || 0;
-  const [scrubRatio, setScrubRatio] = useState(null);
-  const pendingRef = useRef(null); // {targetSec, until} after a committed seek
-  const durRef = useRef(dur); durRef.current = dur;
+const BauhausPlayerDial = React.memo(
+  ({
+    trackId,
+    playing,
+    waveform,
+    durationFallback,
+    artworkUri,
+    onArtworkPress,
+    onArtworkLongPress,
+    onZone,
+  }) => {
+    const progress = useProgress(200);
+    const dur = progress.duration || durationFallback || 0;
+    const [scrubRatio, setScrubRatio] = useState(null);
+    const pendingRef = useRef(null); // {targetSec, until} after a committed seek
+    const durRef = useRef(dur);
+    durRef.current = dur;
 
-  // A new track drops any unfinished scrub.
-  useEffect(() => { pendingRef.current = null; setScrubRatio(null); }, [trackId]);
-
-  useEffect(() => {
-    const pending = pendingRef.current;
-    if (pending && (Math.abs(progress.position - pending.targetSec) < 1.5 || Date.now() > pending.until)) {
+    // A new track drops any unfinished scrub.
+    useEffect(() => {
       pendingRef.current = null;
       setScrubRatio(null);
-    }
-  }, [progress.position]);
+    }, [trackId]);
 
-  const onSeek = useCallback((ratio, phase) => {
-    if (phase === 'move') {
-      pendingRef.current = null;
-      setScrubRatio(ratio);
-    } else if (phase === 'end' && ratio !== null && ratio !== undefined) {
-      const targetSec = ratio * (durRef.current || 0);
-      pendingRef.current = {targetSec, until: Date.now() + 1800};
-      setScrubRatio(ratio);
-      TrackPlayer.seekTo(targetSec).catch(() => {});
-    } else {
-      pendingRef.current = null;
-      setScrubRatio(null);
-    }
-  }, []);
+    useEffect(() => {
+      const pending = pendingRef.current;
+      if (
+        pending &&
+        (Math.abs(progress.position - pending.targetSec) < 1.5 ||
+          Date.now() > pending.until)
+      ) {
+        pendingRef.current = null;
+        setScrubRatio(null);
+      }
+    }, [progress.position]);
 
-  const ratio = scrubRatio !== null ? scrubRatio : (dur ? Math.min(1, progress.position / dur) : 0);
-  const shownSec = Math.floor(ratio * dur);
-  const artSize = DIAL_SIZE - 40;
-  return (
-    <View style={{alignSelf: 'stretch', alignItems: 'center'}}>
-      <BauhausProgressRing size={DIAL_SIZE} ratio={ratio} accent={BAUHAUS_RED} onSeek={onSeek} onZone={onZone}>
-        <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
-          <BauhausArtwork uri={artworkUri} size={artSize} />
-        </Pressable>
-      </BauhausProgressRing>
-      <View style={styles.timeRow}>
-        <Text style={styles.timeText}>{fmt(shownSec)}</Text>
-        <PlayerWaveform playing={playing} enabled={waveform} />
-        <Text style={[styles.timeText, {textAlign: 'right'}]}>{fmt(dur)}</Text>
+    const onSeek = useCallback((ratio, phase) => {
+      if (phase === "move") {
+        pendingRef.current = null;
+        setScrubRatio(ratio);
+      } else if (phase === "end" && ratio !== null && ratio !== undefined) {
+        const targetSec = ratio * (durRef.current || 0);
+        pendingRef.current = { targetSec, until: Date.now() + 1800 };
+        setScrubRatio(ratio);
+        TrackPlayer.seekTo(targetSec).catch(() => {});
+      } else {
+        pendingRef.current = null;
+        setScrubRatio(null);
+      }
+    }, []);
+
+    const ratio =
+      scrubRatio !== null
+        ? scrubRatio
+        : dur
+        ? Math.min(1, progress.position / dur)
+        : 0;
+    const shownSec = Math.floor(ratio * dur);
+    const artSize = DIAL_SIZE - 40;
+    return (
+      <View style={{ alignSelf: "stretch", alignItems: "center" }}>
+        <BauhausProgressRing
+          size={DIAL_SIZE}
+          ratio={ratio}
+          accent={BAUHAUS_RED}
+          onSeek={onSeek}
+          onZone={onZone}
+        >
+          <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
+            <BauhausArtwork uri={artworkUri} size={artSize} />
+          </Pressable>
+        </BauhausProgressRing>
+        <View style={styles.timeRow}>
+          <Text style={styles.timeText}>{fmt(shownSec)}</Text>
+          <PlayerWaveform playing={playing} enabled={waveform} />
+          <Text style={[styles.timeText, { textAlign: "right" }]}>
+            {fmt(dur)}
+          </Text>
+        </View>
       </View>
-    </View>
-  );
-});
-
+    );
+  },
+);
 
 // Isolated mini-player progress line (Animated, no layout per tick).
-const MiniProgress = React.memo(({durationFallback}) => {
+const MiniProgress = React.memo(({ durationFallback }) => {
   const progress = useProgress(500);
   const anim = useRef(new Animated.Value(0)).current;
   const dur = progress.duration || durationFallback || 0;
@@ -190,33 +391,80 @@ const MiniProgress = React.memo(({durationFallback}) => {
     anim.setValue(dur ? Math.min(1, progress.position / dur) : 0);
   }, [progress.position, dur, anim]);
   return (
-    <Animated.View pointerEvents="none" style={[styles.miniProgress, {
-      width: '100%', transformOrigin: 'left center',
-      transform: [{scaleX: anim}],
-    }]} />
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.miniProgress,
+        {
+          width: "100%",
+          transformOrigin: "left center",
+          transform: [{ scaleX: anim }],
+        },
+      ]}
+    />
   );
 });
 
 // Module-level row: stable component identity, so list rows (and their
 // artwork) never remount when App re-renders.
-const TrackRow = React.memo(({track, index, isCurrent, isFav, compact, t, rightLabel, onPress, onMenu}) => (
-  <Pressable
-    onPress={onPress}
-    onLongPress={onMenu}
-    style={({pressed}) => [styles.row, {backgroundColor: isCurrent ? 'rgba(124,231,193,0.07)' : pressed ? t.card2 : 'transparent', height: compact ? 54 : 62}]}>
-    <Text style={[styles.rowNum, {color: isCurrent ? t.primary : t.dim}]}>{String(index + 1).padStart(2, '0')}</Text>
-    <ArtworkImage uri={track.artwork} style={styles.thumb} iconSize={22} fallbackBg={t.card2} iconColor={t.dim} />
-    <View style={{flex: 1, minWidth: 0}}>
-      <Text numberOfLines={1} style={[styles.rowTitle, {color: isCurrent ? t.primary : t.text}]}>{track.title}</Text>
-      <Text numberOfLines={1} style={[styles.rowSub, {color: t.dim}]}>{track.artist} • {track.album}</Text>
-    </View>
-    {isFav && <Icon name="heart" size={16} color={t.primary} />}
-    <Text style={[styles.rowDur, {color: t.dim}]}>{rightLabel || fmt(track.duration)}</Text>
-    <Pressable hitSlop={10} onPress={onMenu} style={{padding: 4}}>
-      <Icon name="dots" size={20} color={t.dim} />
+const TrackRow = React.memo(
+  ({
+    track,
+    index,
+    isCurrent,
+    isFav,
+    compact,
+    t,
+    rightLabel,
+    onPress,
+    onMenu,
+  }) => (
+    <Pressable
+      onPress={onPress}
+      onLongPress={onMenu}
+      style={({ pressed }) => [
+        styles.row,
+        {
+          backgroundColor: isCurrent
+            ? "rgba(124,231,193,0.07)"
+            : pressed
+            ? t.card2
+            : "transparent",
+          height: compact ? 54 : 62,
+        },
+      ]}
+    >
+      <Text style={[styles.rowNum, { color: isCurrent ? t.primary : t.dim }]}>
+        {String(index + 1).padStart(2, "0")}
+      </Text>
+      <ArtworkImage
+        uri={track.artwork}
+        style={styles.thumb}
+        iconSize={22}
+        fallbackBg={t.card2}
+        iconColor={t.dim}
+      />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text
+          numberOfLines={1}
+          style={[styles.rowTitle, { color: isCurrent ? t.primary : t.text }]}
+        >
+          {track.title}
+        </Text>
+        <Text numberOfLines={1} style={[styles.rowSub, { color: t.dim }]}>
+          {track.artist} • {track.album}
+        </Text>
+      </View>
+      {isFav && <Icon name="heart" size={16} color={t.primary} />}
+      <Text style={[styles.rowDur, { color: t.dim }]}>
+        {rightLabel || fmt(track.duration)}
+      </Text>
+      <Pressable hitSlop={10} onPress={onMenu} style={{ padding: 4 }}>
+        <Icon name="dots" size={20} color={t.dim} />
+      </Pressable>
     </Pressable>
-  </Pressable>
-));
+  ),
+);
 
 export default function App() {
   const [dark, setDark] = useState(true);
@@ -225,9 +473,9 @@ export default function App() {
   const [imported, setImported] = useState([]);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
-  const [tab, setTab] = useState('Home');
-  const [chip, setChip] = useState('Songs');
-  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState("Home");
+  const [chip, setChip] = useState("Songs");
+  const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [group, setGroup] = useState(null); // {type,name,tracks}
   const [favs, setFavs] = useState([]);
@@ -235,8 +483,15 @@ export default function App() {
   const [counts, setCounts] = useState({});
   const [recent, setRecent] = useState([]);
   const [lastPlayedAt, setLastPlayedAt] = useState({});
-  const [settings, setSettings] = useState({haptics: true, autoplay: false, visualizer: 'bars', compact: false, speed: 1, eq: 'flat'});
-  const [sort, setSort] = useState('title');
+  const [settings, setSettings] = useState({
+    haptics: true,
+    autoplay: false,
+    visualizer: "bars",
+    compact: false,
+    speed: 1,
+    eq: "flat",
+  });
+  const [sort, setSort] = useState("title");
   const [sortAsc, setSortAsc] = useState(true);
   const [playerOpen, setPlayerOpen] = useState(false);
   const playerDragY = useRef(new Animated.Value(0)).current;
@@ -249,51 +504,99 @@ export default function App() {
     playerDragX.setValue(0);
     playerDragY.setValue(PLAYER_H);
     setPlayerOpen(true);
-    Animated.timing(playerDragY, {toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start();
+    Animated.timing(playerDragY, {
+      toValue: 0,
+      duration: 320,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
   }, [playerDragX, playerDragY]);
   const dragYRef = useRef(0);
   const seekZoneRef = useRef(null);
-  const closePlayer = useCallback(after => {
-    const remaining = Math.max(0, PLAYER_H - dragYRef.current);
-    const duration = Math.max(120, Math.min(300, remaining * 0.45));
-    Animated.timing(playerDragY, {toValue: PLAYER_H, duration, easing: Easing.in(Easing.cubic), useNativeDriver: true}).start(({finished}) => {
-      if (!finished) { return; }
-      setPlayerOpen(false);
-      dragYRef.current = 0;
-      playerDragY.setValue(0); playerDragX.setValue(0);
-      if (after) { after(); }
-    });
-  }, [playerDragX, playerDragY]);
+  const closePlayer = useCallback(
+    (after) => {
+      const remaining = Math.max(0, PLAYER_H - dragYRef.current);
+      const duration = Math.max(120, Math.min(300, remaining * 0.45));
+      Animated.timing(playerDragY, {
+        toValue: PLAYER_H,
+        duration,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (!finished) {
+          return;
+        }
+        setPlayerOpen(false);
+        dragYRef.current = 0;
+        playerDragY.setValue(0);
+        playerDragX.setValue(0);
+        if (after) {
+          after();
+        }
+      });
+    },
+    [playerDragX, playerDragY],
+  );
   const [queue, setQueue] = useState([]);
   const [repeat, setRepeat] = useState(RepeatMode.Off);
   const [shuffled, setShuffled] = useState(false);
   const volumeRef = useRef(1); // sleep-timer fade restore (no volume bar in player)
   const [sleepMin, setSleepMin] = useState(0);
-  const [ab, setAb] = useState({a: null, b: null});
+  const [ab, setAb] = useState({ a: null, b: null });
   const [menu, setMenu] = useState(null); // {title, items:[{label,onPress,danger}]}
   const sheetY = useRef(new Animated.Value(560)).current;
   useEffect(() => {
     if (menu) {
       sheetY.setValue(560);
-      Animated.spring(sheetY, {toValue: 0, useNativeDriver: true, bounciness: 3, speed: 16}).start();
+      Animated.spring(sheetY, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 3,
+        speed: 16,
+      }).start();
     }
   }, [menu, sheetY]);
-  const closeSheet = useCallback(after => {
-    Animated.timing(sheetY, {toValue: 560, duration: 190, useNativeDriver: true}).start(() => {
-      setMenu(null);
-      if (after) { after(); }
-    });
-  }, [sheetY]);
-  const sheetPan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (e, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
-    onPanResponderMove: (e, g) => { if (g.dy > 0) { sheetY.setValue(g.dy); } },
-    onPanResponderRelease: (e, g) => {
-      if (g.dy > 90 || g.vy > 0.7) { closeSheetRef.current(); }
-      else { Animated.spring(sheetY, {toValue: 0, useNativeDriver: true, bounciness: 4}).start(); }
+  const closeSheet = useCallback(
+    (after) => {
+      Animated.timing(sheetY, {
+        toValue: 560,
+        duration: 190,
+        useNativeDriver: true,
+      }).start(() => {
+        setMenu(null);
+        if (after) {
+          after();
+        }
+      });
     },
-    onPanResponderTerminate: () => Animated.spring(sheetY, {toValue: 0, useNativeDriver: true}).start(),
-  })).current;
-  const closeSheetRef = useRef(closeSheet); closeSheetRef.current = closeSheet;
+    [sheetY],
+  );
+  const sheetPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (e, g) =>
+        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (e, g) => {
+        if (g.dy > 0) {
+          sheetY.setValue(g.dy);
+        }
+      },
+      onPanResponderRelease: (e, g) => {
+        if (g.dy > 90 || g.vy > 0.7) {
+          closeSheetRef.current();
+        } else {
+          Animated.spring(sheetY, {
+            toValue: 0,
+            useNativeDriver: true,
+            bounciness: 4,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () =>
+        Animated.spring(sheetY, { toValue: 0, useNativeDriver: true }).start(),
+    }),
+  ).current;
+  const closeSheetRef = useRef(closeSheet);
+  closeSheetRef.current = closeSheet;
   const [prompt, setPrompt] = useState(null); // {title, value, onSubmit}
   const [details, setDetails] = useState(null);
   const [lyrics, setLyrics] = useState(null);
@@ -305,9 +608,14 @@ export default function App() {
   const headerCollapsedRef = useRef(false);
   const headerAnim = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    Animated.timing(headerAnim, {toValue: headerCollapsed ? 0 : 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: false}).start();
+    Animated.timing(headerAnim, {
+      toValue: headerCollapsed ? 0 : 1,
+      duration: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
   }, [headerCollapsed, headerAnim]);
-  const handleScroll = e => {
+  const handleScroll = (e) => {
     const y = e.nativeEvent.contentOffset.y;
     const collapsed = y > 56;
     if (collapsed !== headerCollapsedRef.current) {
@@ -315,43 +623,67 @@ export default function App() {
       setHeaderCollapsed(collapsed);
     }
   };
-  const expandHeader = () => { headerCollapsedRef.current = false; setHeaderCollapsed(false); };
+  const expandHeader = () => {
+    headerCollapsedRef.current = false;
+    setHeaderCollapsed(false);
+  };
 
   const active = useActiveTrack();
   const playback = usePlaybackState();
   const playing = playback.state === State.Playing;
   const sleepRef = useRef(null);
   const stateRef = useRef({});
-  stateRef.current = {favs, playlists, counts, recent, lastPlayedAt, settings, dark, imported};
+  stateRef.current = {
+    favs,
+    playlists,
+    counts,
+    recent,
+    lastPlayedAt,
+    settings,
+    dark,
+    imported,
+  };
 
   const allTracks = useMemo(() => [...imported, ...tracks], [imported, tracks]);
-  const byId = useMemo(() => Object.fromEntries(allTracks.map(x => [String(x.id), x])), [allTracks]);
-  const current = active ? (byId[String(active.id)] || active) : null;
+  const byId = useMemo(
+    () => Object.fromEntries(allTracks.map((x) => [String(x.id), x])),
+    [allTracks],
+  );
+  const current = active ? byId[String(active.id)] || active : null;
   // Home-screen widget stays in sync with playback.
   useEffect(() => {
     if (KatExtras && KatExtras.updateWidget) {
       KatExtras.updateWidget(
-        current ? current.title : 'Aurelia',
-        current ? current.artist : 'Tap to open',
+        current ? current.title : "Aurelia",
+        current ? current.artist : "Tap to open",
         !!playing,
-        current ? (current.artwork || null) : null);
+        current ? current.artwork || null : null,
+      );
     }
   }, [current && current.id, playing]); // eslint-disable-line react-hooks/exhaustive-deps
   const castCurrentTrack = async () => {
-    if (!current || !KatExtras) { return; }
+    if (!current || !KatExtras) {
+      return;
+    }
     try {
       const state = await KatExtras.castState();
       if (!state.connected) {
         await KatExtras.showCast();
-        toast('Pick a Cast device, then tap Cast again to send this song');
+        toast("Pick a Cast device, then tap Cast again to send this song");
         return;
       }
       await KatExtras.castCurrent(
-        current.path || current.url, current.title, current.artist,
-        current.album || '', current.mime || '');
+        current.path || current.url,
+        current.title,
+        current.artist,
+        current.album || "",
+        current.mime || "",
+      );
       await TrackPlayer.pause().catch(() => {});
-      toast(`Casting to ${state.device || 'device'}`);
-    } catch (e) { toast(String((e && e.message) || e)); }
+      toast(`Casting to ${state.device || "device"}`);
+    } catch (e) {
+      toast(String((e && e.message) || e));
+    }
   };
   // Song-change slide: artwork + meta slide in from the skip direction.
   const trackSlideX = useRef(new Animated.Value(0)).current;
@@ -359,25 +691,43 @@ export default function App() {
   const prevTrackId = useRef(null);
   useLayoutEffect(() => {
     const id = current ? String(current.id) : null;
-    if (!id || prevTrackId.current === id) { prevTrackId.current = id; return; }
+    if (!id || prevTrackId.current === id) {
+      prevTrackId.current = id;
+      return;
+    }
     const first = prevTrackId.current === null;
     prevTrackId.current = id;
-    if (first) { return; }
-    const dir = skipDirection; skipDirection = 1;
+    if (first) {
+      return;
+    }
+    const dir = skipDirection;
+    skipDirection = 1;
     trackSlideX.setValue(72 * dir);
     trackFade.setValue(0.25);
     Animated.parallel([
-      Animated.spring(trackSlideX, {toValue: 0, useNativeDriver: true, tension: 90, friction: 14}),
-      Animated.timing(trackFade, {toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true}),
+      Animated.spring(trackSlideX, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 90,
+        friction: 14,
+      }),
+      Animated.timing(trackFade, {
+        toValue: 1,
+        duration: 260,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
     ]).start();
   }, [current, trackSlideX, trackFade]);
 
-
-  const repeatRef = useRef(repeat); repeatRef.current = repeat;
+  const repeatRef = useRef(repeat);
+  repeatRef.current = repeat;
   const skipLockRef = useRef(0);
-  const skipBy = useCallback(async dir => {
+  const skipBy = useCallback(async (dir) => {
     const now = Date.now();
-    if (now - skipLockRef.current < 700) { return; }
+    if (now - skipLockRef.current < 700) {
+      return;
+    }
     skipLockRef.current = now;
     skipDirection = dir;
     try {
@@ -386,20 +736,38 @@ export default function App() {
         TrackPlayer.getQueue().catch(() => []),
         TrackPlayer.getPlaybackState().catch(() => null),
       ]);
-      if (idx === null || idx === undefined || !q.length) { skipLockRef.current = 0; return; }
+      if (idx === null || idx === undefined || !q.length) {
+        skipLockRef.current = 0;
+        return;
+      }
       let target = idx + dir;
       if (target >= q.length) {
-        if (repeatRef.current === RepeatMode.Queue) { target = 0; }
-        else { toast('Last song in queue'); skipLockRef.current = 0; return; }
+        if (repeatRef.current === RepeatMode.Queue) {
+          target = 0;
+        } else {
+          toast("Last song in queue");
+          skipLockRef.current = 0;
+          return;
+        }
       }
       if (target < 0) {
-        if (repeatRef.current === RepeatMode.Queue) { target = q.length - 1; }
-        else { toast('First song in queue'); skipLockRef.current = 0; return; }
+        if (repeatRef.current === RepeatMode.Queue) {
+          target = q.length - 1;
+        } else {
+          toast("First song in queue");
+          skipLockRef.current = 0;
+          return;
+        }
       }
-      const wasPlaying = st && (st.state === State.Playing || st.state === State.Buffering);
+      const wasPlaying =
+        st && (st.state === State.Playing || st.state === State.Buffering);
       await TrackPlayer.skip(target);
-      if (wasPlaying) { await TrackPlayer.play().catch(() => {}); }
-    } catch (e) { skipLockRef.current = 0; }
+      if (wasPlaying) {
+        await TrackPlayer.play().catch(() => {});
+      }
+    } catch (e) {
+      skipLockRef.current = 0;
+    }
   }, []);
   const skipNext = useCallback(() => skipBy(1), [skipBy]);
   const skipPrevious = useCallback(() => skipBy(-1), [skipBy]); // swipe: always previous song
@@ -428,187 +796,408 @@ export default function App() {
     skipBy(-1);
   }, [skipBy]);
 
-  const haptic = useCallback(() => { if (stateRef.current.settings.haptics) { Vibration.vibrate(12); } }, []);
+  const haptic = useCallback(() => {
+    if (stateRef.current.settings.haptics) {
+      Vibration.vibrate(12);
+    }
+  }, []);
+
+  const [storageReady, setStorageReady] = useState(false);
+  const storageReadyRef = useRef(false);
+  const persistenceQueueRef = useRef(Promise.resolve());
 
   const persist = useCallback(async () => {
+    if (!storageReadyRef.current) {
+      return;
+    }
+
     const s = stateRef.current;
-    await AsyncStorage.multiSet([
-      ['kat.favs', JSON.stringify(s.favs)],
-      ['kat.playlists', JSON.stringify(s.playlists)],
-      ['kat.counts', JSON.stringify(s.counts)],
-      ['kat.recent', JSON.stringify(s.recent)],
-      ['kat.lastPlayedAt', JSON.stringify(s.lastPlayedAt)],
-      ['kat.settings', JSON.stringify(s.settings)],
-      ['kat.dark', JSON.stringify(s.dark)],
-      ['kat.imported', JSON.stringify(s.imported)],
-    ]).catch(() => {});
+
+    const snapshot = [
+      ["kat.favs", JSON.stringify(s.favs)],
+      ["kat.playlists", JSON.stringify(s.playlists)],
+      ["kat.counts", JSON.stringify(s.counts)],
+      ["kat.recent", JSON.stringify(s.recent)],
+      ["kat.lastPlayedAt", JSON.stringify(s.lastPlayedAt)],
+      ["kat.settings", JSON.stringify(s.settings)],
+      ["kat.dark", JSON.stringify(s.dark)],
+      ["kat.imported", JSON.stringify(s.imported)],
+    ];
+
+    persistenceQueueRef.current = persistenceQueueRef.current
+      .catch(() => {})
+      .then(() => AsyncStorage.multiSet(snapshot))
+      .catch((error) => {
+        console.warn("[Aurelia] Persistence failed", error);
+      });
+
+    return persistenceQueueRef.current;
   }, []);
-  useEffect(() => { const id = setTimeout(persist, 400); return () => clearTimeout(id); },
-    [favs, playlists, counts, recent, lastPlayedAt, settings, dark, imported, persist]);
+
+  useEffect(() => {
+    if (!storageReady) {
+      return;
+    }
+
+    const id = setTimeout(persist, 400);
+
+    return () => clearTimeout(id);
+  }, [
+    storageReady,
+    favs,
+    playlists,
+    counts,
+    recent,
+    lastPlayedAt,
+    settings,
+    dark,
+    imported,
+    persist,
+  ]);
+  useEffect(() => {
+    const id = setTimeout(persist, 400);
+    return () => clearTimeout(id);
+  }, [
+    favs,
+    playlists,
+    counts,
+    recent,
+    lastPlayedAt,
+    settings,
+    dark,
+    imported,
+    persist,
+  ]);
 
   const scan = useCallback(async () => {
     setLoading(true);
     try {
-      const perm = Platform.Version >= 33
-        ? PermissionsAndroid.PERMISSIONS.READ_MEDIA_AUDIO
-        : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE;
+      const perm =
+        Platform.Version >= 33
+          ? PermissionsAndroid.PERMISSIONS.READ_MEDIA_AUDIO
+          : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE;
       const granted = await PermissionsAndroid.request(perm, {
-        title: 'Aurelia library access',
-        message: 'Aurelia needs access to your audio files to build your offline library.',
-        buttonPositive: 'Allow', buttonNegative: 'Deny',
+        title: "Aurelia library access",
+        message:
+          "Aurelia needs access to your audio files to build your offline library.",
+        buttonPositive: "Allow",
+        buttonNegative: "Deny",
       });
       if (Platform.Version >= 33) {
-        PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {});
+        PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+        ).catch(() => {});
       }
-      if (granted !== PermissionsAndroid.RESULTS.GRANTED) { setDenied(true); setLoading(false); return; }
+      if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+        setDenied(true);
+        setLoading(false);
+        return;
+      }
       setDenied(false);
       const list = await KatLibrary.scan();
       setTracks(list || []);
-    } catch (e) { toast('Library scan failed'); }
+    } catch (e) {
+      toast("Library scan failed");
+    }
     setLoading(false);
   }, []);
 
   // init
   useEffect(() => {
-    (async () => {
-      await setupPlayer();
+    let cancelled = false;
+
+    const initialize = async () => {
       try {
-        const entries = await AsyncStorage.multiGet(['kat.favs', 'kat.playlists', 'kat.counts', 'kat.recent', 'kat.lastPlayedAt', 'kat.settings', 'kat.dark', 'kat.imported', 'kat.resume']);
-        const get = k => { const e = entries.find(x => x[0] === k); return e && e[1] ? JSON.parse(e[1]) : null; };
-        if (get('kat.favs')) { setFavs(get('kat.favs')); }
-        if (get('kat.playlists')) { setPlaylists(get('kat.playlists')); }
-        if (get('kat.counts')) { setCounts(get('kat.counts')); }
-        if (get('kat.recent')) { setRecent(get('kat.recent')); }
-        if (get('kat.lastPlayedAt')) { setLastPlayedAt(get('kat.lastPlayedAt')); }
-        if (get('kat.settings')) { setSettings(s => ({...s, ...get('kat.settings')})); }
-        if (get('kat.dark') !== null) { setDark(get('kat.dark')); }
-        if (get('kat.imported')) { setImported(get('kat.imported')); }
-        const resume = get('kat.resume');
-        if (resume && resume.track) { setContinueTrack(resume); }
-      } catch (e) {}
-      await scan();
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        await setupPlayer();
+      } catch (error) {
+        console.warn("[Aurelia] Player initialization failed", error);
+        toast("Audio engine initialization failed");
+      }
+
+      try {
+        const keys = [
+          "kat.favs",
+          "kat.playlists",
+          "kat.counts",
+          "kat.recent",
+          "kat.lastPlayedAt",
+          "kat.settings",
+          "kat.dark",
+          "kat.imported",
+          "kat.resume",
+        ];
+
+        const entries = await AsyncStorage.multiGet(keys);
+        const values = Object.fromEntries(
+          entries.map(([key, value]) => [
+            key,
+            value === null ? null : JSON.parse(value),
+          ]),
+        );
+
+        if (cancelled) {
+          return;
+        }
+
+        if (values["kat.favs"] !== null) {
+          setFavs(values["kat.favs"]);
+        }
+
+        if (values["kat.playlists"] !== null) {
+          setPlaylists(values["kat.playlists"]);
+        }
+
+        if (values["kat.counts"] !== null) {
+          setCounts(values["kat.counts"]);
+        }
+
+        if (values["kat.recent"] !== null) {
+          setRecent(values["kat.recent"]);
+        }
+
+        if (values["kat.lastPlayedAt"] !== null) {
+          setLastPlayedAt(values["kat.lastPlayedAt"]);
+        }
+
+        if (values["kat.settings"] !== null) {
+          setSettings((previous) => ({
+            ...previous,
+            ...values["kat.settings"],
+          }));
+        }
+
+        if (values["kat.dark"] !== null) {
+          setDark(values["kat.dark"]);
+        }
+
+        if (values["kat.imported"] !== null) {
+          setImported(values["kat.imported"]);
+        }
+
+        const resume = values["kat.resume"];
+
+        if (resume?.track) {
+          setContinueTrack(resume);
+        }
+
+        storageReadyRef.current = true;
+        setStorageReady(true);
+      } catch (error) {
+        console.warn("[Aurelia] Storage hydration failed", error);
+        toast("Saved data could not be loaded. Automatic saving disabled.");
+      }
+
+      if (!cancelled) {
+        await scan();
+      }
+    };
+
+    initialize();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // restore queue paused (never autoplay unless setting on)
   const restoredRef = useRef(false);
   useEffect(() => {
-    if (restoredRef.current || !allTracks.length || !continueTrack) { return; }
+    if (restoredRef.current || !allTracks.length || !continueTrack) {
+      return;
+    }
     restoredRef.current = true;
     (async () => {
-      const ids = (continueTrack.queueIds || [continueTrack.track.id]).map(String);
-      const list = ids.map(id => byId[id]).filter(Boolean);
-      if (!list.length) { return; }
-      const idx = Math.max(0, list.findIndex(x => String(x.id) === String(continueTrack.track.id)));
+      const ids = (continueTrack.queueIds || [continueTrack.track.id]).map(
+        String,
+      );
+      const list = ids.map((id) => byId[id]).filter(Boolean);
+      if (!list.length) {
+        return;
+      }
+      const idx = Math.max(
+        0,
+        list.findIndex((x) => String(x.id) === String(continueTrack.track.id)),
+      );
       await TrackPlayer.reset();
       await TrackPlayer.add(list.map(toPlayerTrack));
       await TrackPlayer.skip(idx);
-      if (continueTrack.position > 3) { await TrackPlayer.seekTo(continueTrack.position); }
+      if (continueTrack.position > 3) {
+        await TrackPlayer.seekTo(continueTrack.position);
+      }
       await TrackPlayer.setRate(settings.speed || 1).catch(() => {});
-      if (settings.autoplay) { await TrackPlayer.play(); } else { await TrackPlayer.pause(); }
+      if (settings.autoplay) {
+        await TrackPlayer.play();
+      } else {
+        await TrackPlayer.pause();
+      }
       refreshQueue();
     })().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allTracks.length, continueTrack]);
 
   useEffect(() => {
-    if (!current || !queue.length) { return; }
-    const idx = queue.findIndex(q => String(q.id) === String(current.id));
-    [queue[idx - 1], queue[idx + 1], queue[idx + 2]].forEach(q => {
+    if (!current || !queue.length) {
+      return;
+    }
+    const idx = queue.findIndex((q) => String(q.id) === String(current.id));
+    [queue[idx - 1], queue[idx + 1], queue[idx + 2]].forEach((q) => {
       const tr = q && (byId[String(q.id)] || q);
-      if (tr && tr.artwork) { Image.prefetch(tr.artwork).catch(() => {}); }
+      if (tr && tr.artwork) {
+        Image.prefetch(tr.artwork).catch(() => {});
+      }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current && current.id, queue.length]);
 
   const refreshQueue = useCallback(async () => {
-    try { setQueue(await TrackPlayer.getQueue()); } catch (e) {}
+    try {
+      setQueue(await TrackPlayer.getQueue());
+    } catch (e) {}
   }, []);
 
   // track change bookkeeping + resume save
   useEffect(() => {
-    const sub = TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, async e => {
-      refreshQueue();
-      setAb({a: null, b: null});
-      const tr = e.track;
-      if (tr && tr.id) {
-        const id = String(tr.id);
-        setCounts(c => ({...c, [id]: (c[id] || 0) + 1}));
-        setRecent(r => [id, ...r.filter(x => x !== id)].slice(0, 100));
-        setLastPlayedAt(m => ({...m, [id]: Date.now()}));
-      }
-    });
+    const sub = TrackPlayer.addEventListener(
+      Event.PlaybackActiveTrackChanged,
+      async (e) => {
+        refreshQueue();
+        setAb({ a: null, b: null });
+        const tr = e.track;
+        if (tr && tr.id) {
+          const id = String(tr.id);
+          setCounts((c) => ({ ...c, [id]: (c[id] || 0) + 1 }));
+          setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 100));
+          setLastPlayedAt((m) => ({ ...m, [id]: Date.now() }));
+        }
+      },
+    );
     return () => sub.remove();
   }, [refreshQueue]);
 
   useEffect(() => {
     const save = async () => {
-      if (!current) { return; }
+      if (!current) {
+        return;
+      }
       const q = await TrackPlayer.getQueue().catch(() => []);
-      const pos = (await TrackPlayer.getProgress().catch(() => ({position: 0}))).position;
-      AsyncStorage.setItem('kat.resume', JSON.stringify({
-        track: {id: String(current.id)}, position: pos,
-        queueIds: q.map(x => String(x.id)),
-      })).catch(() => {});
+      const pos = (
+        await TrackPlayer.getProgress().catch(() => ({ position: 0 }))
+      ).position;
+      AsyncStorage.setItem(
+        "kat.resume",
+        JSON.stringify({
+          track: { id: String(current.id) },
+          position: pos,
+          queueIds: q.map((x) => String(x.id)),
+        }),
+      ).catch(() => {});
     };
     const id = setInterval(save, 5000);
-    const sub = AppState.addEventListener('change', s => { if (s !== 'active') { save(); } });
-    return () => { clearInterval(id); sub.remove(); };
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s !== "active") {
+        save();
+      }
+    });
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current && current.id]);
 
   // A-B repeat + sleep fade
   useEffect(() => {
-    if (ab.a === null || ab.b === null) { return undefined; }
+    if (ab.a === null || ab.b === null) {
+      return undefined;
+    }
     const id = setInterval(async () => {
-      const pos = (await TrackPlayer.getProgress().catch(() => ({position: 0}))).position;
-      if (pos >= ab.b) { TrackPlayer.seekTo(ab.a).catch(() => {}); }
+      const pos = (
+        await TrackPlayer.getProgress().catch(() => ({ position: 0 }))
+      ).position;
+      if (pos >= ab.b) {
+        TrackPlayer.seekTo(ab.a).catch(() => {});
+      }
     }, 300);
     return () => clearInterval(id);
   }, [ab]);
 
   function toPlayerTrack(x) {
-    return {id: String(x.id), url: x.url, title: x.title, artist: x.artist, album: x.album, artwork: x.artwork, duration: x.duration};
+    return {
+      id: String(x.id),
+      url: x.url,
+      title: x.title,
+      artist: x.artist,
+      album: x.album,
+      artwork: x.artwork,
+      duration: x.duration,
+    };
   }
 
-  const playList = useCallback(async (list, startIndex = 0, shouldOpenPlayer = false) => {
-    if (!list.length) { return; }
-    skipDirection = 1;
-    await setupPlayer();
-    await TrackPlayer.reset();
-    await TrackPlayer.add(list.map(toPlayerTrack));
-    await TrackPlayer.skip(Math.min(startIndex, list.length - 1));
-    await TrackPlayer.setRate(stateRef.current.settings.speed || 1).catch(() => {});
-    await TrackPlayer.play();
-    setShuffled(false);
-    refreshQueue();
-    if (shouldOpenPlayer) { openPlayer(); }
-  }, [refreshQueue, openPlayer]);
+  const playList = useCallback(
+    async (list, startIndex = 0, shouldOpenPlayer = false) => {
+      if (!list.length) {
+        return;
+      }
+      skipDirection = 1;
+      await setupPlayer();
+      await TrackPlayer.reset();
+      await TrackPlayer.add(list.map(toPlayerTrack));
+      await TrackPlayer.skip(Math.min(startIndex, list.length - 1));
+      await TrackPlayer.setRate(stateRef.current.settings.speed || 1).catch(
+        () => {},
+      );
+      await TrackPlayer.play();
+      setShuffled(false);
+      refreshQueue();
+      if (shouldOpenPlayer) {
+        openPlayer();
+      }
+    },
+    [refreshQueue, openPlayer],
+  );
 
-  const playTrackIn = (list, track) => playList(list, Math.max(0, list.findIndex(x => String(x.id) === String(track.id))));
+  const playTrackIn = (list, track) =>
+    playList(
+      list,
+      Math.max(
+        0,
+        list.findIndex((x) => String(x.id) === String(track.id)),
+      ),
+    );
 
   const togglePlay = async () => {
     haptic();
     if (!current) {
-      if (allTracks.length) { playList(sortedTracks(allTracks), 0); }
+      if (allTracks.length) {
+        playList(sortedTracks(allTracks), 0);
+      }
       return;
     }
-    if (playing) { await TrackPlayer.pause(); } else { await TrackPlayer.play(); }
+    if (playing) {
+      await TrackPlayer.pause();
+    } else {
+      await TrackPlayer.play();
+    }
   };
 
-  const toggleFav = id => {
-    id = String(id); haptic();
-    setFavs(f => f.includes(id) ? f.filter(x => x !== id) : [id, ...f]);
-    toast(favs.includes(id) ? 'Removed from favourites' : 'Added to favourites');
+  const toggleFav = (id) => {
+    id = String(id);
+    haptic();
+    setFavs((f) => (f.includes(id) ? f.filter((x) => x !== id) : [id, ...f]));
+    toast(
+      favs.includes(id) ? "Removed from favourites" : "Added to favourites",
+    );
   };
 
   function sortedTracks(list) {
     const key = sort;
     return [...list].sort((a, b) => {
       let r;
-      if (key === 'duration' || key === 'dateAdded' || key === 'size') { r = (a[key] || 0) - (b[key] || 0); }
-      else { r = String(a[key] || '').localeCompare(String(b[key] || '')); }
+      if (key === "duration" || key === "dateAdded" || key === "size") {
+        r = (a[key] || 0) - (b[key] || 0);
+      } else {
+        r = String(a[key] || "").localeCompare(String(b[key] || ""));
+      }
       return sortAsc ? r : -r;
     });
   }
@@ -616,85 +1205,206 @@ export default function App() {
   const collection = useMemo(() => {
     const now = Date.now();
     switch (chip) {
-      case 'Favourites': return favs.map(id => byId[id]).filter(Boolean);
-      case 'Recent': return recent.map(id => byId[id]).filter(Boolean);
-      case 'Most played': return [...allTracks].filter(x => counts[String(x.id)]).sort((a, b) => (counts[String(b.id)] || 0) - (counts[String(a.id)] || 0));
-      case 'Recently added': return [...allTracks].sort((a, b) => (b.dateAdded || 0) - (a.dateAdded || 0)).slice(0, 100);
-      case 'Rediscover': return allTracks.filter(x => {
-        const id = String(x.id); const last = lastPlayedAt[id];
-        return (favs.includes(id) || counts[id]) && (!last || now - last > 30 * 864e5);
-      });
-      case 'Never played': return allTracks.filter(x => !counts[String(x.id)]);
-      case 'Lossless': return allTracks.filter(isLossless);
-      case 'Long tracks': return allTracks.filter(x => x.duration > 360);
-      default: return sortedTracks(allTracks);
+      case "Favourites":
+        return favs.map((id) => byId[id]).filter(Boolean);
+      case "Recent":
+        return recent.map((id) => byId[id]).filter(Boolean);
+      case "Most played":
+        return [...allTracks]
+          .filter((x) => counts[String(x.id)])
+          .sort(
+            (a, b) => (counts[String(b.id)] || 0) - (counts[String(a.id)] || 0),
+          );
+      case "Recently added":
+        return [...allTracks]
+          .sort((a, b) => (b.dateAdded || 0) - (a.dateAdded || 0))
+          .slice(0, 100);
+      case "Rediscover":
+        return allTracks.filter((x) => {
+          const id = String(x.id);
+          const last = lastPlayedAt[id];
+          return (
+            (favs.includes(id) || counts[id]) &&
+            (!last || now - last > 30 * 864e5)
+          );
+        });
+      case "Never played":
+        return allTracks.filter((x) => !counts[String(x.id)]);
+      case "Lossless":
+        return allTracks.filter(isLossless);
+      case "Long tracks":
+        return allTracks.filter((x) => x.duration > 360);
+      default:
+        return sortedTracks(allTracks);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chip, allTracks, favs, recent, counts, lastPlayedAt, sort, sortAsc]);
 
   const groups = useMemo(() => {
-    const make = keyFn => {
+    const make = (keyFn) => {
       const map = {};
-      allTracks.forEach(x => { const k = keyFn(x) || 'Unknown'; (map[k] = map[k] || []).push(x); });
-      return Object.entries(map).map(([name, list]) => ({name, list})).sort((a, b) => a.name.localeCompare(b.name));
+      allTracks.forEach((x) => {
+        const k = keyFn(x) || "Unknown";
+        (map[k] = map[k] || []).push(x);
+      });
+      return Object.entries(map)
+        .map(([name, list]) => ({ name, list }))
+        .sort((a, b) => a.name.localeCompare(b.name));
     };
     return {
-      Albums: make(x => x.album),
-      Artists: make(x => x.artist),
-      Folders: make(x => {
-        const p = x.path || '';
-        const parts = p.split('/'); return parts.length > 1 ? parts[parts.length - 2] : 'Imported';
+      Albums: make((x) => x.album),
+      Artists: make((x) => x.artist),
+      Folders: make((x) => {
+        const p = x.path || "";
+        const parts = p.split("/");
+        return parts.length > 1 ? parts[parts.length - 2] : "Imported";
       }),
     };
   }, [allTracks]);
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) { return null; }
-    const match = x => [x.title, x.artist, x.album].join(' ').toLowerCase().includes(q);
+    if (!q) {
+      return null;
+    }
+    const match = (x) =>
+      [x.title, x.artist, x.album].join(" ").toLowerCase().includes(q);
     return {
       songs: allTracks.filter(match).slice(0, 60),
-      albums: groups.Albums.filter(g => g.name.toLowerCase().includes(q)).slice(0, 20),
-      artists: groups.Artists.filter(g => g.name.toLowerCase().includes(q)).slice(0, 20),
+      albums: groups.Albums.filter((g) =>
+        g.name.toLowerCase().includes(q),
+      ).slice(0, 20),
+      artists: groups.Artists.filter((g) =>
+        g.name.toLowerCase().includes(q),
+      ).slice(0, 20),
     };
   }, [query, allTracks, groups]);
 
   const importFiles = async () => {
+    if (!storageReadyRef.current) {
+      toast("Saved library data is not ready");
+      return;
+    }
+
     try {
-      const res = await DocumentPicker.pick({type: [DocumentPicker.types.audio], allowMultiSelection: true, copyTo: 'cachesDirectory'});
-      const added = res.map((f, i) => ({
-        id: `import-${Date.now()}-${i}`,
-        title: (f.name || 'Imported track').replace(/\.[^.]+$/, ''),
-        artist: 'Imported', album: 'Imported files',
-        duration: 0, url: f.fileCopyUri || f.uri, artwork: null,
-        path: f.fileCopyUri || '', size: f.size || 0, dateAdded: Date.now() / 1000, mime: f.type || '',
-      }));
-      setImported(prev => [...added, ...prev]);
-      toast(`Imported ${added.length} file${added.length > 1 ? 's' : ''}`);
-    } catch (e) {
-      if (!DocumentPicker.isCancel(e)) { toast('Import failed'); }
+      const results = await DocumentPicker.pick({
+        type: [DocumentPicker.types.audio],
+        allowMultiSelection: true,
+        copyTo: "documentDirectory",
+      });
+
+      const added = [];
+      const existing = new Set(
+        stateRef.current.imported
+          .map((track) => track.sourceUri)
+          .filter(Boolean),
+      );
+
+      let duplicates = 0;
+      let failed = 0;
+
+      for (const file of results) {
+        if (existing.has(file.uri)) {
+          duplicates++;
+
+          if (file.fileCopyUri) {
+            await RNFS.unlink(
+              decodeURIComponent(file.fileCopyUri.replace(/^file:\/\//, "")),
+            ).catch(() => {});
+          }
+
+          continue;
+        }
+
+        if (!file.fileCopyUri || file.copyError) {
+          failed++;
+          continue;
+        }
+
+        const localPath = decodeURIComponent(
+          file.fileCopyUri.replace(/^file:\/\//, ""),
+        );
+
+        const exists = await RNFS.exists(localPath).catch(() => false);
+
+        if (!exists) {
+          failed++;
+          continue;
+        }
+
+        existing.add(file.uri);
+
+        added.push({
+          id: `import-${Date.now()}-${added.length}`,
+          title: (file.name || "Imported track").replace(/\.[^.]+$/, ""),
+          artist: "Imported",
+          album: "Imported files",
+          duration: 0,
+          url: file.fileCopyUri,
+          sourceUri: file.uri,
+          artwork: null,
+          path: localPath,
+          size: file.size || 0,
+          dateAdded: Date.now() / 1000,
+          mime: file.type || "",
+        });
+      }
+
+      if (added.length) {
+        setImported((previous) => [...added, ...previous]);
+      }
+
+      toast(
+        `Imported ${added.length} · ` +
+          `${duplicates} duplicates · ${failed} failed`,
+      );
+    } catch (error) {
+      if (!DocumentPicker.isCancel(error)) {
+        console.warn("[Aurelia] Import failed", error);
+        toast("Unable to import audio files");
+      }
     }
   };
 
-  const showLyrics = async track => {
+  const showLyrics = async (track) => {
     let text = null;
     if (track.path) {
-      for (const ext of ['.lrc', '.txt']) {
+      for (const ext of [".lrc", ".txt"]) {
         const p = track.path.replace(/\.[^.]+$/, ext);
-        try { if (await RNFS.exists(p)) { text = await RNFS.readFile(p, 'utf8'); break; } } catch (e) {}
+        try {
+          if (await RNFS.exists(p)) {
+            text = await RNFS.readFile(p, "utf8");
+            break;
+          }
+        } catch (e) {}
       }
     }
-    setLyrics({track, text: text ? text.replace(/\[\d+:\d+(\.\d+)?\]/g, '') : null});
+    setLyrics({
+      track,
+      text: text ? text.replace(/\[\d+:\d+(\.\d+)?\]/g, "") : null,
+    });
   };
 
   const exportM3U = async (name, list) => {
-    const body = '#EXTM3U\n' + list.map(x => `#EXTINF:${Math.round(x.duration || 0)},${x.artist} - ${x.title}\n${x.path || x.url}`).join('\n');
+    const body =
+      "#EXTM3U\n" +
+      list
+        .map(
+          (x) =>
+            `#EXTINF:${Math.round(x.duration || 0)},${x.artist} - ${x.title}\n${
+              x.path || x.url
+            }`,
+        )
+        .join("\n");
     try {
-      const path = `${RNFS.DownloadDirectoryPath}/${name.replace(/[^\w\- ]/g, '')}.m3u`;
-      await RNFS.writeFile(path, body, 'utf8');
+      const path = `${RNFS.DownloadDirectoryPath}/${name.replace(
+        /[^\w\- ]/g,
+        "",
+      )}.m3u`;
+      await RNFS.writeFile(path, body, "utf8");
       toast(`Saved to Downloads/${name}.m3u`);
     } catch (e) {
-      Share.share({title: name, message: body}).catch(() => {});
+      Share.share({ title: name, message: body }).catch(() => {});
     }
   };
 
@@ -705,36 +1415,116 @@ export default function App() {
       subtitle: `${track.artist} • ${track.album}`,
       artwork: track.artwork,
       items: [
-        {label: 'Play', icon: 'play', hint: 'Play this track now', onPress: () => playTrackIn(list, track)},
-        {label: 'Play next', icon: 'next', hint: 'Queue right after the current song', onPress: async () => {
-          const idx = await TrackPlayer.getActiveTrackIndex().catch(() => null);
-          await TrackPlayer.add(toPlayerTrack(track), idx === null || idx === undefined ? undefined : idx + 1);
-          refreshQueue(); toast('Playing next');
-        }},
-        {label: 'Add to queue', icon: 'queue', hint: 'Add to the end of the queue', onPress: async () => { await TrackPlayer.add(toPlayerTrack(track)); refreshQueue(); toast('Added to queue'); }},
-        {label: favs.includes(id) ? 'Remove from favourites' : 'Add to favourites', icon: 'heart', hint: favs.includes(id) ? 'Remove from your favourites' : 'Save to your favourites', onPress: () => toggleFav(id)},
-        {label: 'Add to playlist…', icon: 'plus', hint: 'Choose or create a playlist', onPress: () => playlistPicker(track)},
-        {label: 'Lyrics', icon: 'lyrics', hint: 'Sidecar .lrc / .txt lyrics', onPress: () => showLyrics(track)},
-        {label: 'Details', icon: 'info', hint: 'Format, size and file path', onPress: () => setDetails(track)},
-        {label: 'Share', icon: 'share', hint: 'Share title and artist', onPress: () => Share.share({message: `${track.title} — ${track.artist} (${track.album})`}).catch(() => {})},
+        {
+          label: "Play",
+          icon: "play",
+          hint: "Play this track now",
+          onPress: () => playTrackIn(list, track),
+        },
+        {
+          label: "Play next",
+          icon: "next",
+          hint: "Queue right after the current song",
+          onPress: async () => {
+            const idx = await TrackPlayer.getActiveTrackIndex().catch(
+              () => null,
+            );
+            await TrackPlayer.add(
+              toPlayerTrack(track),
+              idx === null || idx === undefined ? undefined : idx + 1,
+            );
+            refreshQueue();
+            toast("Playing next");
+          },
+        },
+        {
+          label: "Add to queue",
+          icon: "queue",
+          hint: "Add to the end of the queue",
+          onPress: async () => {
+            await TrackPlayer.add(toPlayerTrack(track));
+            refreshQueue();
+            toast("Added to queue");
+          },
+        },
+        {
+          label: favs.includes(id)
+            ? "Remove from favourites"
+            : "Add to favourites",
+          icon: "heart",
+          hint: favs.includes(id)
+            ? "Remove from your favourites"
+            : "Save to your favourites",
+          onPress: () => toggleFav(id),
+        },
+        {
+          label: "Add to playlist…",
+          icon: "plus",
+          hint: "Choose or create a playlist",
+          onPress: () => playlistPicker(track),
+        },
+        {
+          label: "Lyrics",
+          icon: "lyrics",
+          hint: "Sidecar .lrc / .txt lyrics",
+          onPress: () => showLyrics(track),
+        },
+        {
+          label: "Details",
+          icon: "info",
+          hint: "Format, size and file path",
+          onPress: () => setDetails(track),
+        },
+        {
+          label: "Share",
+          icon: "share",
+          hint: "Share title and artist",
+          onPress: () =>
+            Share.share({
+              message: `${track.title} — ${track.artist} (${track.album})`,
+            }).catch(() => {}),
+        },
       ],
     });
   };
 
-  const playlistPicker = track => {
+  const playlistPicker = (track) => {
     const id = String(track.id);
     setMenu({
-      title: 'Add to playlist',
+      title: "Add to playlist",
       items: [
-        {label: 'New playlist', icon: 'plus', hint: 'Create a playlist with this song', onPress: () => setPrompt({title: 'New playlist', value: '', onSubmit: name => {
-          if (!name.trim()) { return; }
-          setPlaylists(p => [{id: String(Date.now()), name: name.trim(), ids: [id]}, ...p]);
-          toast('Playlist created');
-        }})},
-        ...playlists.map(pl => ({
-          label: pl.name, icon: 'queue', hint: `${pl.ids.length} songs`,
+        {
+          label: "New playlist",
+          icon: "plus",
+          hint: "Create a playlist with this song",
+          onPress: () =>
+            setPrompt({
+              title: "New playlist",
+              value: "",
+              onSubmit: (name) => {
+                if (!name.trim()) {
+                  return;
+                }
+                setPlaylists((p) => [
+                  { id: String(Date.now()), name: name.trim(), ids: [id] },
+                  ...p,
+                ]);
+                toast("Playlist created");
+              },
+            }),
+        },
+        ...playlists.map((pl) => ({
+          label: pl.name,
+          icon: "queue",
+          hint: `${pl.ids.length} songs`,
           onPress: () => {
-            setPlaylists(p => p.map(x => x.id === pl.id ? {...x, ids: x.ids.includes(id) ? x.ids : [...x.ids, id]} : x));
+            setPlaylists((p) =>
+              p.map((x) =>
+                x.id === pl.id
+                  ? { ...x, ids: x.ids.includes(id) ? x.ids : [...x.ids, id] }
+                  : x,
+              ),
+            );
             toast(`Added to ${pl.name}`);
           },
         })),
@@ -742,36 +1532,60 @@ export default function App() {
     });
   };
 
-  const createPlaylist = () => setPrompt({title: 'New playlist', value: '', onSubmit: name => {
-    if (!name.trim()) { return; }
-    setPlaylists(p => [{id: String(Date.now()), name: name.trim(), ids: []}, ...p]);
-  }});
+  const createPlaylist = () =>
+    setPrompt({
+      title: "New playlist",
+      value: "",
+      onSubmit: (name) => {
+        if (!name.trim()) {
+          return;
+        }
+        setPlaylists((p) => [
+          { id: String(Date.now()), name: name.trim(), ids: [] },
+          ...p,
+        ]);
+      },
+    });
 
-  const setSleep = minutes => {
-    if (sleepRef.current) { clearInterval(sleepRef.current); sleepRef.current = null; }
+  const setSleep = (minutes) => {
+    if (sleepRef.current) {
+      clearInterval(sleepRef.current);
+      sleepRef.current = null;
+    }
     setSleepMin(minutes);
     TrackPlayer.setVolume(volumeRef.current).catch(() => {});
-    if (!minutes) { toast('Sleep timer off'); return; }
+    if (!minutes) {
+      toast("Sleep timer off");
+      return;
+    }
     const endAt = Date.now() + minutes * 60000;
     toast(`Sleep in ${minutes} min`);
     sleepRef.current = setInterval(async () => {
       const left = endAt - Date.now();
       if (left <= 0) {
-        clearInterval(sleepRef.current); sleepRef.current = null;
+        clearInterval(sleepRef.current);
+        sleepRef.current = null;
         await TrackPlayer.pause().catch(() => {});
         await TrackPlayer.setVolume(volumeRef.current).catch(() => {});
-        setSleepMin(0); toast('Sleep timer: paused');
+        setSleepMin(0);
+        toast("Sleep timer: paused");
       } else if (left < 15000) {
-        TrackPlayer.setVolume(Math.max(0, volumeRef.current * (left / 15000))).catch(() => {});
+        TrackPlayer.setVolume(
+          Math.max(0, volumeRef.current * (left / 15000)),
+        ).catch(() => {});
       }
     }, 1000);
   };
 
   const toggleShuffle = async () => {
     const q = await TrackPlayer.getQueue().catch(() => []);
-    if (q.length < 2) { toast('Queue too small to shuffle'); return; }
+    if (q.length < 2) {
+      toast("Queue too small to shuffle");
+      return;
+    }
     const idx = (await TrackPlayer.getActiveTrackIndex().catch(() => 0)) || 0;
-    const pos = (await TrackPlayer.getProgress().catch(() => ({position: 0}))).position;
+    const pos = (await TrackPlayer.getProgress().catch(() => ({ position: 0 })))
+      .position;
     const cur = q[idx];
     const rest = q.filter((_, i) => i !== idx);
     const newOrder = shuffled
@@ -779,26 +1593,40 @@ export default function App() {
       : [cur, ...shuffleArr(rest)];
     await TrackPlayer.reset();
     await TrackPlayer.add(newOrder);
-    const newIdx = newOrder.findIndex(x => String(x.id) === String(cur.id));
+    const newIdx = newOrder.findIndex((x) => String(x.id) === String(cur.id));
     await TrackPlayer.skip(Math.max(0, newIdx));
     await TrackPlayer.seekTo(pos);
-    if (playing) { await TrackPlayer.play(); }
+    if (playing) {
+      await TrackPlayer.play();
+    }
     setShuffled(!shuffled);
     refreshQueue();
-    toast(shuffled ? 'Shuffle off' : 'Shuffle on');
+    toast(shuffled ? "Shuffle off" : "Shuffle on");
   };
 
   const cycleRepeat = async () => {
-    const nextMode = repeat === RepeatMode.Off ? RepeatMode.Queue : repeat === RepeatMode.Queue ? RepeatMode.Track : RepeatMode.Off;
+    const nextMode =
+      repeat === RepeatMode.Off
+        ? RepeatMode.Queue
+        : repeat === RepeatMode.Queue
+        ? RepeatMode.Track
+        : RepeatMode.Off;
     await TrackPlayer.setRepeatMode(nextMode);
     setRepeat(nextMode);
-    toast(nextMode === RepeatMode.Off ? 'Repeat off' : nextMode === RepeatMode.Queue ? 'Repeat queue' : 'Repeat track');
+    toast(
+      nextMode === RepeatMode.Off
+        ? "Repeat off"
+        : nextMode === RepeatMode.Queue
+        ? "Repeat queue"
+        : "Repeat track",
+    );
   };
 
   const cycleSpeed = async () => {
     const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
-    const nextSpeed = speeds[(speeds.indexOf(settings.speed) + 1) % speeds.length] || 1;
-    setSettings(s => ({...s, speed: nextSpeed}));
+    const nextSpeed =
+      speeds[(speeds.indexOf(settings.speed) + 1) % speeds.length] || 1;
+    setSettings((s) => ({ ...s, speed: nextSpeed }));
     await TrackPlayer.setRate(nextSpeed).catch(() => {});
     toast(`Speed ${nextSpeed}×`);
   };
@@ -807,38 +1635,64 @@ export default function App() {
     const totalPlays = Object.values(counts).reduce((a, b) => a + b, 0);
     const topId = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
     const artistPlays = {};
-    Object.entries(counts).forEach(([id, c]) => { const tr = byId[id]; if (tr) { artistPlays[tr.artist] = (artistPlays[tr.artist] || 0) + c; } });
-    const topArtist = Object.entries(artistPlays).sort((a, b) => b[1] - a[1])[0];
-    const seen = {}; let dupes = 0;
-    allTracks.forEach(x => { const k = `${x.title}|${x.artist}`.toLowerCase(); if (seen[k]) { dupes++; } seen[k] = 1; });
+    Object.entries(counts).forEach(([id, c]) => {
+      const tr = byId[id];
+      if (tr) {
+        artistPlays[tr.artist] = (artistPlays[tr.artist] || 0) + c;
+      }
+    });
+    const topArtist = Object.entries(artistPlays).sort(
+      (a, b) => b[1] - a[1],
+    )[0];
+    const seen = {};
+    let dupes = 0;
+    allTracks.forEach((x) => {
+      const k = `${x.title}|${x.artist}`.toLowerCase();
+      if (seen[k]) {
+        dupes++;
+      }
+      seen[k] = 1;
+    });
     return {
       songs: allTracks.length,
-      albums: groups.Albums.length, artists: groups.Artists.length,
+      albums: groups.Albums.length,
+      artists: groups.Artists.length,
       duration: allTracks.reduce((a, x) => a + (x.duration || 0), 0),
       size: allTracks.reduce((a, x) => a + (x.size || 0), 0),
-      favs: favs.length, playlists: playlists.length, totalPlays,
-      topTrack: topId ? byId[topId[0]] : null, topPlays: topId ? topId[1] : 0,
+      favs: favs.length,
+      playlists: playlists.length,
+      totalPlays,
+      topTrack: topId ? byId[topId[0]] : null,
+      topPlays: topId ? topId[1] : 0,
       topArtist: topArtist ? topArtist[0] : null,
       dupes,
       lossless: allTracks.filter(isLossless).length,
     };
   }, [allTracks, groups, counts, byId, favs, playlists]);
 
-  const Empty = ({title, sub, actionLabel, onAction}) => (
+  const Empty = ({ title, sub, actionLabel, onAction }) => (
     <View style={styles.empty}>
       <Icon name="album" size={52} color={t.dim} />
-      <Text style={[styles.emptyTitle, {color: t.text}]}>{title}</Text>
-      {!!sub && <Text style={[styles.emptySub, {color: t.dim}]}>{sub}</Text>}
+      <Text style={[styles.emptyTitle, { color: t.text }]}>{title}</Text>
+      {!!sub && <Text style={[styles.emptySub, { color: t.dim }]}>{sub}</Text>}
       {!!actionLabel && (
-        <Pressable onPress={onAction} style={[styles.coralBtn, {backgroundColor: t.primary}]}>
-          <Text style={[styles.coralBtnText, {color: t.onPrimary}]}>{actionLabel}</Text>
+        <Pressable
+          onPress={onAction}
+          style={[styles.coralBtn, { backgroundColor: t.primary }]}
+        >
+          <Text style={[styles.coralBtnText, { color: t.onPrimary }]}>
+            {actionLabel}
+          </Text>
         </Pressable>
       )}
     </View>
   );
 
   const rowProps = (track, index, list, rightLabel) => ({
-    track, index, t, rightLabel,
+    track,
+    index,
+    t,
+    rightLabel,
     isCurrent: !!current && String(current.id) === String(track.id),
     isFav: favs.includes(String(track.id)),
     compact: settings.compact,
@@ -849,42 +1703,115 @@ export default function App() {
   const renderCollection = () => {
     if (group) {
       return (
-        <FlatList onScroll={handleScroll} scrollEventThrottle={16} initialNumToRender={12} maxToRenderPerBatch={8} windowSize={7} updateCellsBatchingPeriod={50}
-          data={group.list} keyExtractor={x => String(x.id)}
+        <FlatList
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          updateCellsBatchingPeriod={50}
+          data={group.list}
+          keyExtractor={(x) => String(x.id)}
           contentContainerStyle={styles.listPad}
           ListHeaderComponent={
             <View style={styles.groupHead}>
-              <Pressable onPress={() => setGroup(null)} style={styles.iconBtn}><Icon name="back" size={24} color={t.text} /></Pressable>
-              <View style={{flex: 1}}>
-                <Text numberOfLines={1} style={[styles.groupTitle, {color: t.text}]}>{group.name}</Text>
-                <Text style={{color: t.dim}}>{group.type} • {group.list.length} songs • {fmtDur(group.list.reduce((a, x) => a + (x.duration || 0), 0))}</Text>
+              <Pressable onPress={() => setGroup(null)} style={styles.iconBtn}>
+                <Icon name="back" size={24} color={t.text} />
+              </Pressable>
+              <View style={{ flex: 1 }}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.groupTitle, { color: t.text }]}
+                >
+                  {group.name}
+                </Text>
+                <Text style={{ color: t.dim }}>
+                  {group.type} • {group.list.length} songs •{" "}
+                  {fmtDur(
+                    group.list.reduce((a, x) => a + (x.duration || 0), 0),
+                  )}
+                </Text>
               </View>
-              <Pressable onPress={() => playList(shuffleArr(group.list), 0)} style={[styles.coralBtnSmall, {backgroundColor: t.primary}]}>
-                <Icon name="shuffle" size={16} color={t.onPrimary} /><Text style={[styles.coralBtnText, {color: t.onPrimary}]}> Shuffle</Text>
+              <Pressable
+                onPress={() => playList(shuffleArr(group.list), 0)}
+                style={[styles.coralBtnSmall, { backgroundColor: t.primary }]}
+              >
+                <Icon name="shuffle" size={16} color={t.onPrimary} />
+                <Text style={[styles.coralBtnText, { color: t.onPrimary }]}>
+                  {" "}
+                  Shuffle
+                </Text>
               </Pressable>
             </View>
           }
-          renderItem={({item, index}) => <TrackRow {...rowProps(item, index, group.list)} />}
+          renderItem={({ item, index }) => (
+            <TrackRow {...rowProps(item, index, group.list)} />
+          )}
         />
       );
     }
-    if (['Albums', 'Artists', 'Folders'].includes(chip)) {
+    if (["Albums", "Artists", "Folders"].includes(chip)) {
       const data = groups[chip];
-      const icon = chip === 'Albums' ? 'album' : chip === 'Artists' ? 'artist' : 'folder';
+      const icon =
+        chip === "Albums" ? "album" : chip === "Artists" ? "artist" : "folder";
       return (
-        <FlatList onScroll={handleScroll} scrollEventThrottle={16} initialNumToRender={12} maxToRenderPerBatch={8} windowSize={7} updateCellsBatchingPeriod={50}
-          data={data} keyExtractor={g => g.name} contentContainerStyle={styles.listPad}
+        <FlatList
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          updateCellsBatchingPeriod={50}
+          data={data}
+          keyExtractor={(g) => g.name}
+          contentContainerStyle={styles.listPad}
           ListHeaderComponent={pageHeader}
-          ListEmptyComponent={<Empty title={`No ${chip.toLowerCase()} yet`} sub="Your offline library will appear here." />}
-          renderItem={({item}) => (
-            <Pressable onPress={() => setGroup({type: chip.slice(0, -1), name: item.name, list: sortedTracks(item.list)})}
-              style={[styles.row, {backgroundColor: t.card}]}>
-              <ArtworkImage uri={chip === 'Albums' && item.list[0] ? item.list[0].artwork : null} style={styles.thumb} icon={icon} iconSize={22} fallbackBg={t.card2} iconColor={t.dim} />
-              <View style={{flex: 1}}>
-                <Text numberOfLines={1} style={[styles.rowTitle, {color: t.text}]}>{item.name}</Text>
-                <Text style={[styles.rowSub, {color: t.dim}]}>{item.list.length} songs • {fmtDur(item.list.reduce((a, x) => a + (x.duration || 0), 0))}</Text>
+          ListEmptyComponent={
+            <Empty
+              title={`No ${chip.toLowerCase()} yet`}
+              sub="Your offline library will appear here."
+            />
+          }
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() =>
+                setGroup({
+                  type: chip.slice(0, -1),
+                  name: item.name,
+                  list: sortedTracks(item.list),
+                })
+              }
+              style={[styles.row, { backgroundColor: t.card }]}
+            >
+              <ArtworkImage
+                uri={
+                  chip === "Albums" && item.list[0]
+                    ? item.list[0].artwork
+                    : null
+                }
+                style={styles.thumb}
+                icon={icon}
+                iconSize={22}
+                fallbackBg={t.card2}
+                iconColor={t.dim}
+              />
+              <View style={{ flex: 1 }}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.rowTitle, { color: t.text }]}
+                >
+                  {item.name}
+                </Text>
+                <Text style={[styles.rowSub, { color: t.dim }]}>
+                  {item.list.length} songs •{" "}
+                  {fmtDur(item.list.reduce((a, x) => a + (x.duration || 0), 0))}
+                </Text>
               </View>
-              <Pressable hitSlop={10} onPress={() => playList(item.list, 0)} style={{padding: 6}}>
+              <Pressable
+                hitSlop={10}
+                onPress={() => playList(item.list, 0)}
+                style={{ padding: 6 }}
+              >
                 <Icon name="play" size={22} color={t.primary} />
               </Pressable>
             </Pressable>
@@ -892,33 +1819,130 @@ export default function App() {
         />
       );
     }
-    if (chip === 'Playlists') {
+    if (chip === "Playlists") {
       return (
-        <FlatList onScroll={handleScroll} scrollEventThrottle={16} initialNumToRender={12} maxToRenderPerBatch={8} windowSize={7} updateCellsBatchingPeriod={50}
-          data={playlists} keyExtractor={p => p.id} contentContainerStyle={styles.listPad}
-          ListHeaderComponent={<>{pageHeader}
-            <Pressable onPress={createPlaylist} style={[styles.coralBtn, {alignSelf: 'flex-start', marginBottom: 12, backgroundColor: t.primary}]}>
-              <Text style={[styles.coralBtnText, {color: t.onPrimary}]}>+ New playlist</Text>
-            </Pressable></>}
-          ListEmptyComponent={<Empty title="No playlists yet" sub="Create one and add songs from any track menu." actionLabel="Create playlist" onAction={createPlaylist} />}
-          renderItem={({item}) => {
-            const list = item.ids.map(id => byId[id]).filter(Boolean);
+        <FlatList
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          updateCellsBatchingPeriod={50}
+          data={playlists}
+          keyExtractor={(p) => p.id}
+          contentContainerStyle={styles.listPad}
+          ListHeaderComponent={
+            <>
+              {pageHeader}
+              <Pressable
+                onPress={createPlaylist}
+                style={[
+                  styles.coralBtn,
+                  {
+                    alignSelf: "flex-start",
+                    marginBottom: 12,
+                    backgroundColor: t.primary,
+                  },
+                ]}
+              >
+                <Text style={[styles.coralBtnText, { color: t.onPrimary }]}>
+                  + New playlist
+                </Text>
+              </Pressable>
+            </>
+          }
+          ListEmptyComponent={
+            <Empty
+              title="No playlists yet"
+              sub="Create one and add songs from any track menu."
+              actionLabel="Create playlist"
+              onAction={createPlaylist}
+            />
+          }
+          renderItem={({ item }) => {
+            const list = item.ids.map((id) => byId[id]).filter(Boolean);
             return (
-              <Pressable onPress={() => list.length && setGroup({type: 'Playlist', name: item.name, list})}
-                onLongPress={() => setMenu({title: item.name, items: [
-                  {label: 'Play', icon: 'play', onPress: () => playList(list, 0)},
-                  {label: 'Shuffle play', icon: 'shuffle', onPress: () => playList(shuffleArr(list), 0)},
-                  {label: 'Rename', icon: 'lyrics', onPress: () => setPrompt({title: 'Rename playlist', value: item.name, onSubmit: name => name.trim() && setPlaylists(p => p.map(x => x.id === item.id ? {...x, name: name.trim()} : x))})},
-                  {label: 'Export M3U', icon: 'share', onPress: () => exportM3U(item.name, list)},
-                  {label: 'Delete playlist', icon: 'close', danger: true, onPress: () => setPlaylists(p => p.filter(x => x.id !== item.id))},
-                ]})}
-                style={[styles.row, {backgroundColor: t.card}]}>
-                <View style={[styles.thumb, styles.thumbFallback, {backgroundColor: t.card2}]}><Icon name="queue" size={22} color={t.dim} /></View>
-                <View style={{flex: 1}}>
-                  <Text numberOfLines={1} style={[styles.rowTitle, {color: t.text}]}>{item.name}</Text>
-                  <Text style={[styles.rowSub, {color: t.dim}]}>{list.length} songs</Text>
+              <Pressable
+                onPress={() =>
+                  list.length &&
+                  setGroup({ type: "Playlist", name: item.name, list })
+                }
+                onLongPress={() =>
+                  setMenu({
+                    title: item.name,
+                    items: [
+                      {
+                        label: "Play",
+                        icon: "play",
+                        onPress: () => playList(list, 0),
+                      },
+                      {
+                        label: "Shuffle play",
+                        icon: "shuffle",
+                        onPress: () => playList(shuffleArr(list), 0),
+                      },
+                      {
+                        label: "Rename",
+                        icon: "lyrics",
+                        onPress: () =>
+                          setPrompt({
+                            title: "Rename playlist",
+                            value: item.name,
+                            onSubmit: (name) =>
+                              name.trim() &&
+                              setPlaylists((p) =>
+                                p.map((x) =>
+                                  x.id === item.id
+                                    ? { ...x, name: name.trim() }
+                                    : x,
+                                ),
+                              ),
+                          }),
+                      },
+                      {
+                        label: "Export M3U",
+                        icon: "share",
+                        onPress: () => exportM3U(item.name, list),
+                      },
+                      {
+                        label: "Delete playlist",
+                        icon: "close",
+                        danger: true,
+                        onPress: () =>
+                          setPlaylists((p) =>
+                            p.filter((x) => x.id !== item.id),
+                          ),
+                      },
+                    ],
+                  })
+                }
+                style={[styles.row, { backgroundColor: t.card }]}
+              >
+                <View
+                  style={[
+                    styles.thumb,
+                    styles.thumbFallback,
+                    { backgroundColor: t.card2 },
+                  ]}
+                >
+                  <Icon name="queue" size={22} color={t.dim} />
                 </View>
-                <Pressable hitSlop={10} onPress={() => list.length && playList(list, 0)} style={{padding: 6}}>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.rowTitle, { color: t.text }]}
+                  >
+                    {item.name}
+                  </Text>
+                  <Text style={[styles.rowSub, { color: t.dim }]}>
+                    {list.length} songs
+                  </Text>
+                </View>
+                <Pressable
+                  hitSlop={10}
+                  onPress={() => list.length && playList(list, 0)}
+                  style={{ padding: 6 }}
+                >
                   <Icon name="play" size={22} color={t.primary} />
                 </Pressable>
               </Pressable>
@@ -927,36 +1951,103 @@ export default function App() {
         />
       );
     }
-    if (chip === 'Queue') {
-      const qTracks = queue.map(q => byId[String(q.id)] || q);
+    if (chip === "Queue") {
+      const qTracks = queue.map((q) => byId[String(q.id)] || q);
       return (
-        <FlatList onScroll={handleScroll} scrollEventThrottle={16} initialNumToRender={12} maxToRenderPerBatch={8} windowSize={7} updateCellsBatchingPeriod={50}
-          data={qTracks} keyExtractor={(x, i) => `${x.id}-${i}`} contentContainerStyle={styles.listPad}
-          ListHeaderComponent={<>{pageHeader}
-            <View style={styles.groupHead}>
-              <View style={{flex: 1}}>
-                <Text style={[styles.groupTitle, {color: t.text}]}>Queue</Text>
-                <Text style={{color: t.primary, letterSpacing: 2, fontSize: 11, fontWeight: '800'}}>NOW PLAYING · UP NEXT {Math.max(0, qTracks.length - 1)} TRACKS</Text>
+        <FlatList
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          updateCellsBatchingPeriod={50}
+          data={qTracks}
+          keyExtractor={(x, i) => `${x.id}-${i}`}
+          contentContainerStyle={styles.listPad}
+          ListHeaderComponent={
+            <>
+              {pageHeader}
+              <View style={styles.groupHead}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.groupTitle, { color: t.text }]}>
+                    Queue
+                  </Text>
+                  <Text
+                    style={{
+                      color: t.primary,
+                      letterSpacing: 2,
+                      fontSize: 11,
+                      fontWeight: "800",
+                    }}
+                  >
+                    NOW PLAYING · UP NEXT {Math.max(0, qTracks.length - 1)}{" "}
+                    TRACKS
+                  </Text>
+                </View>
+                {!!qTracks.length && (
+                  <>
+                    <Pressable
+                      onPress={() => exportM3U("Aurelia Queue", qTracks)}
+                      style={styles.chipBtn}
+                    >
+                      <Text style={{ color: t.text }}>Export M3U</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={async () => {
+                        await TrackPlayer.reset();
+                        refreshQueue();
+                      }}
+                      style={styles.chipBtn}
+                    >
+                      <Text style={{ color: DESTRUCTIVE }}>Clear</Text>
+                    </Pressable>
+                  </>
+                )}
               </View>
-              {!!qTracks.length && (
-                <>
-                  <Pressable onPress={() => exportM3U('Aurelia Queue', qTracks)} style={styles.chipBtn}><Text style={{color: t.text}}>Export M3U</Text></Pressable>
-                  <Pressable onPress={async () => { await TrackPlayer.reset(); refreshQueue(); }} style={styles.chipBtn}><Text style={{color: DESTRUCTIVE}}>Clear</Text></Pressable>
-                </>
-              )}
-            </View></>}
-          ListEmptyComponent={<Empty title="Queue is empty" sub="Play a song or add tracks to the queue." actionLabel="Browse songs" onAction={() => setChip('Songs')} />}
-          renderItem={({item, index}) => (
+            </>
+          }
+          ListEmptyComponent={
+            <Empty
+              title="Queue is empty"
+              sub="Play a song or add tracks to the queue."
+              actionLabel="Browse songs"
+              onAction={() => setChip("Songs")}
+            />
+          }
+          renderItem={({ item, index }) => (
             <View>
               <TrackRow {...rowProps(item, index, qTracks)} />
               <View style={styles.queueActions}>
-                <Pressable onPress={async () => { if (index > 0) { await TrackPlayer.move(index, index - 1); refreshQueue(); } }}><Text style={{color: t.dim}}>Move up</Text></Pressable>
-                <Pressable onPress={async () => { if (index < qTracks.length - 1) { await TrackPlayer.move(index, index + 1); refreshQueue(); } }}><Text style={{color: t.dim}}>Move down</Text></Pressable>
-                <Pressable onPress={async () => {
-                  await TrackPlayer.remove(index); refreshQueue();
-                  setUndo({track: item, index});
-                  setTimeout(() => setUndo(null), 5000);
-                }}><Text style={{color: DESTRUCTIVE}}>Remove</Text></Pressable>
+                <Pressable
+                  onPress={async () => {
+                    if (index > 0) {
+                      await TrackPlayer.move(index, index - 1);
+                      refreshQueue();
+                    }
+                  }}
+                >
+                  <Text style={{ color: t.dim }}>Move up</Text>
+                </Pressable>
+                <Pressable
+                  onPress={async () => {
+                    if (index < qTracks.length - 1) {
+                      await TrackPlayer.move(index, index + 1);
+                      refreshQueue();
+                    }
+                  }}
+                >
+                  <Text style={{ color: t.dim }}>Move down</Text>
+                </Pressable>
+                <Pressable
+                  onPress={async () => {
+                    await TrackPlayer.remove(index);
+                    refreshQueue();
+                    setUndo({ track: item, index });
+                    setTimeout(() => setUndo(null), 5000);
+                  }}
+                >
+                  <Text style={{ color: DESTRUCTIVE }}>Remove</Text>
+                </Pressable>
               </View>
             </View>
           )}
@@ -964,123 +2055,237 @@ export default function App() {
       );
     }
     return (
-      <FlatList onScroll={handleScroll} scrollEventThrottle={16} initialNumToRender={12} maxToRenderPerBatch={8} windowSize={7} updateCellsBatchingPeriod={50}
-        data={collection} keyExtractor={x => String(x.id)} contentContainerStyle={styles.listPad}
-        ListHeaderComponent={<>{pageHeader}
-          <View style={styles.groupHead}>
-            <Text style={{color: t.dim, flex: 1}}>{collection.length} songs • {fmtDur(collection.reduce((a, x) => a + (x.duration || 0), 0))} offline</Text>
-            <Pressable onPress={() => setMenu({title: 'Sort by', items: SORTS.map(([k, label]) => ({
-              label: `${sort === k ? '✓ ' : ''}${label}`, icon: 'sort',
-              onPress: () => { if (sort === k) { setSortAsc(!sortAsc); } else { setSort(k); setSortAsc(true); } },
-            }))})} style={styles.iconBtn}>
-              <Icon name="sort" size={22} color={t.text} />
-            </Pressable>
-          </View></>}
-        ListEmptyComponent={
-          chip === 'Favourites'
-            ? <Empty title="No favourites yet" sub="Tap the heart on any song." actionLabel="Browse songs" onAction={() => setChip('Songs')} />
-            : <Empty title="Nothing here yet" sub="This collection is empty right now." actionLabel="Browse songs" onAction={() => setChip('Songs')} />
+      <FlatList
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        updateCellsBatchingPeriod={50}
+        data={collection}
+        keyExtractor={(x) => String(x.id)}
+        contentContainerStyle={styles.listPad}
+        ListHeaderComponent={
+          <>
+            {pageHeader}
+            <View style={styles.groupHead}>
+              <Text style={{ color: t.dim, flex: 1 }}>
+                {collection.length} songs •{" "}
+                {fmtDur(collection.reduce((a, x) => a + (x.duration || 0), 0))}{" "}
+                offline
+              </Text>
+              <Pressable
+                onPress={() =>
+                  setMenu({
+                    title: "Sort by",
+                    items: SORTS.map(([k, label]) => ({
+                      label: `${sort === k ? "✓ " : ""}${label}`,
+                      icon: "sort",
+                      onPress: () => {
+                        if (sort === k) {
+                          setSortAsc(!sortAsc);
+                        } else {
+                          setSort(k);
+                          setSortAsc(true);
+                        }
+                      },
+                    })),
+                  })
+                }
+                style={styles.iconBtn}
+              >
+                <Icon name="sort" size={22} color={t.text} />
+              </Pressable>
+            </View>
+          </>
         }
-        renderItem={({item, index}) => (
-          <TrackRow {...rowProps(item, index, collection, chip === 'Most played' ? `${counts[String(item.id)] || 0} plays` : undefined)} />
+        ListEmptyComponent={
+          chip === "Favourites" ? (
+            <Empty
+              title="No favourites yet"
+              sub="Tap the heart on any song."
+              actionLabel="Browse songs"
+              onAction={() => setChip("Songs")}
+            />
+          ) : (
+            <Empty
+              title="Nothing here yet"
+              sub="This collection is empty right now."
+              actionLabel="Browse songs"
+              onAction={() => setChip("Songs")}
+            />
+          )
+        }
+        renderItem={({ item, index }) => (
+          <TrackRow
+            {...rowProps(
+              item,
+              index,
+              collection,
+              chip === "Most played"
+                ? `${counts[String(item.id)] || 0} plays`
+                : undefined,
+            )}
+          />
         )}
       />
     );
   };
 
-  const playerPan = useRef(PanResponder.create({
-    // Capture phase so a swipe works anywhere on the player — album art,
-    // empty space, over buttons — not only on the artwork. Touches that
-    // start on the Bauhaus seek ring's annulus are excluded so ring
-    // scrubbing belongs to the ring, not to swipe-to-skip/close.
-    onMoveShouldSetPanResponderCapture: (e, g) => {
-      if (Math.abs(g.dx) <= 12 && g.dy <= 12) { return false; }
-      const z = seekZoneRef.current;
-      if (z) {
-        const cx = z.x + z.size / 2;
-        const cy = z.y + z.size / 2;
-        const dx = e.nativeEvent.pageX - g.dx - cx;
-        const dy = e.nativeEvent.pageY - g.dy - cy;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist >= z.inner && dist <= z.outer) { return false; }
-      }
-      return true;
-    },
-    onPanResponderGrant: () => { playerAxisRef.current = null; },
-    onPanResponderMove: (e, g) => {
-      // Axis lock: once the gesture is clearly vertical or horizontal it
-      // stays that way — no flipping between sheet-drag and song-slide
-      // mid-gesture (the slide-down glitch).
-      if (!playerAxisRef.current) {
-        if (g.dy > 12 && g.dy >= Math.abs(g.dx)) { playerAxisRef.current = 'y'; }
-        else if (Math.abs(g.dx) > 12) { playerAxisRef.current = 'x'; }
-        else { return; }
-      }
-      if (playerAxisRef.current === 'y') {
-        // Subtract the activation threshold so the sheet does not jump
-        // 12px the moment the gesture is recognised.
-        const y = Math.max(0, g.dy - 12);
-        dragYRef.current = y;
-        playerDragY.setValue(y);
-        playerDragX.setValue(0);
-      } else {
-        const x = Math.sign(g.dx) * Math.max(0, Math.abs(g.dx) - 12);
-        playerDragX.setValue(Math.max(-90, Math.min(90, x * 0.55)));
+  const playerPan = useRef(
+    PanResponder.create({
+      // Capture phase so a swipe works anywhere on the player — album art,
+      // empty space, over buttons — not only on the artwork. Touches that
+      // start on the Bauhaus seek ring's annulus are excluded so ring
+      // scrubbing belongs to the ring, not to swipe-to-skip/close.
+      onMoveShouldSetPanResponderCapture: (e, g) => {
+        if (Math.abs(g.dx) <= 12 && g.dy <= 12) {
+          return false;
+        }
+        const z = seekZoneRef.current;
+        if (z) {
+          const cx = z.x + z.size / 2;
+          const cy = z.y + z.size / 2;
+          const dx = e.nativeEvent.pageX - g.dx - cx;
+          const dy = e.nativeEvent.pageY - g.dy - cy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist >= z.inner && dist <= z.outer) {
+            return false;
+          }
+        }
+        return true;
+      },
+      onPanResponderGrant: () => {
+        playerAxisRef.current = null;
+      },
+      onPanResponderMove: (e, g) => {
+        // Axis lock: once the gesture is clearly vertical or horizontal it
+        // stays that way — no flipping between sheet-drag and song-slide
+        // mid-gesture (the slide-down glitch).
+        if (!playerAxisRef.current) {
+          if (g.dy > 12 && g.dy >= Math.abs(g.dx)) {
+            playerAxisRef.current = "y";
+          } else if (Math.abs(g.dx) > 12) {
+            playerAxisRef.current = "x";
+          } else {
+            return;
+          }
+        }
+        if (playerAxisRef.current === "y") {
+          // Subtract the activation threshold so the sheet does not jump
+          // 12px the moment the gesture is recognised.
+          const y = Math.max(0, g.dy - 12);
+          dragYRef.current = y;
+          playerDragY.setValue(y);
+          playerDragX.setValue(0);
+        } else {
+          const x = Math.sign(g.dx) * Math.max(0, Math.abs(g.dx) - 12);
+          playerDragX.setValue(Math.max(-90, Math.min(90, x * 0.55)));
+          dragYRef.current = 0;
+          playerDragY.setValue(0);
+        }
+      },
+      onPanResponderRelease: (e, g) => {
+        const axis = playerAxisRef.current;
+        playerAxisRef.current = null;
+        if (axis === "y" && (g.dy > 110 || g.vy > 0.8)) {
+          closePlayer();
+          return;
+        }
+        if (axis === "x") {
+          if (g.dx < -60) {
+            skipNext();
+          } else if (g.dx > 60) {
+            skipPrevious();
+          }
+        }
         dragYRef.current = 0;
-        playerDragY.setValue(0);
-      }
-    },
-    onPanResponderRelease: (e, g) => {
-      const axis = playerAxisRef.current;
-      playerAxisRef.current = null;
-      if (axis === 'y' && (g.dy > 110 || g.vy > 0.8)) {
-        closePlayer();
-        return;
-      }
-      if (axis === 'x') {
-        if (g.dx < -60) { skipNext(); }
-        else if (g.dx > 60) { skipPrevious(); }
-      }
-      dragYRef.current = 0;
-      Animated.timing(playerDragY, {toValue: 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start();
-      Animated.spring(playerDragX, {toValue: 0, useNativeDriver: true, bounciness: 2, speed: 16}).start();
-    },
-    onPanResponderTerminate: () => {
-      playerAxisRef.current = null;
-      dragYRef.current = 0;
-      Animated.timing(playerDragY, {toValue: 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start();
-      Animated.spring(playerDragX, {toValue: 0, useNativeDriver: true, bounciness: 2, speed: 16}).start();
-    },
-  })).current;
+        Animated.timing(playerDragY, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start();
+        Animated.spring(playerDragX, {
+          toValue: 0,
+          useNativeDriver: true,
+          bounciness: 2,
+          speed: 16,
+        }).start();
+      },
+      onPanResponderTerminate: () => {
+        playerAxisRef.current = null;
+        dragYRef.current = 0;
+        Animated.timing(playerDragY, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start();
+        Animated.spring(playerDragX, {
+          toValue: 0,
+          useNativeDriver: true,
+          bounciness: 2,
+          speed: 16,
+        }).start();
+      },
+    }),
+  ).current;
 
-  const miniPan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (e, g) => Math.abs(g.dx) > 24 || g.dy < -24,
-    onPanResponderRelease: (e, g) => {
-      if (g.dy < -50) { openPlayer(); }
-      else if (g.dx < -60) { skipNext(); }
-      else if (g.dx > 60) { skipPrevious(); }
-    },
-  })).current;
+  const miniPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (e, g) => Math.abs(g.dx) > 24 || g.dy < -24,
+      onPanResponderRelease: (e, g) => {
+        if (g.dy < -50) {
+          openPlayer();
+        } else if (g.dx < -60) {
+          skipNext();
+        } else if (g.dx > 60) {
+          skipPrevious();
+        }
+      },
+    }),
+  ).current;
 
   const lastTap = useRef(0);
   const artworkTap = () => {
     const now = Date.now();
-    if (now - lastTap.current < 300 && current) { toggleFav(current.id); }
+    if (now - lastTap.current < 300 && current) {
+      toggleFav(current.id);
+    }
     lastTap.current = now;
   };
 
-  const selectTab = label => {
-    expandHeader(); setTab(label); setGroup(null);
-    if (label === 'Home' || label === 'Library') { setChip('Songs'); setSearchOpen(false); }
-    if (label === 'Search') { setSearchOpen(true); }
-    if (label === 'Playlists') { setChip('Playlists'); setSearchOpen(false); }
+  const selectTab = (label) => {
+    expandHeader();
+    setTab(label);
+    setGroup(null);
+    if (label === "Home" || label === "Library") {
+      setChip("Songs");
+      setSearchOpen(false);
+    }
+    if (label === "Search") {
+      setSearchOpen(true);
+    }
+    if (label === "Playlists") {
+      setChip("Playlists");
+      setSearchOpen(false);
+    }
   };
 
   const cycleAb = async () => {
-    const pos = (await TrackPlayer.getProgress().catch(() => ({position: 0}))).position;
-    if (ab.a === null) { setAb({a: pos, b: null}); toast(`A set at ${fmt(pos)}`); }
-    else if (ab.b === null) { setAb({a: ab.a, b: pos}); toast('A-B loop on'); }
-    else { setAb({a: null, b: null}); toast('A-B loop off'); }
+    const pos = (await TrackPlayer.getProgress().catch(() => ({ position: 0 })))
+      .position;
+    if (ab.a === null) {
+      setAb({ a: pos, b: null });
+      toast(`A set at ${fmt(pos)}`);
+    } else if (ab.b === null) {
+      setAb({ a: ab.a, b: pos });
+      toast("A-B loop on");
+    } else {
+      setAb({ a: null, b: null });
+      toast("A-B loop off");
+    }
     haptic();
   };
 
@@ -1092,200 +2297,531 @@ export default function App() {
       subtitle: `${current.artist} • ${current.album}`,
       artwork: current.artwork,
       items: [
-        {label: isFav ? 'Remove from favourites' : 'Add to favourites', icon: 'heart', onPress: () => toggleFav(current.id)},
-        {label: 'Add to playlist…', icon: 'plus', onPress: () => playlistPicker(current)},
-        {label: 'Queue', icon: 'queue', onPress: () => closePlayer(() => { setChip('Queue'); setTab('Library'); })},
-        {label: 'Lyrics', icon: 'lyrics', onPress: () => showLyrics(current)},
-        {label: sleepMin ? `Sleep timer (${sleepMin}m)` : 'Sleep timer', icon: 'timer', onPress: () => setMenu({title: 'Sleep timer', items: [0, 5, 10, 15, 30, 45, 60].map(m => ({
-          label: m === 0 ? 'Off' : `${m} minutes${sleepMin === m ? ' ✓' : ''}`, icon: 'timer', onPress: () => setSleep(m),
-        }))})},
-        {label: `Speed (${settings.speed}×)`, icon: 'speed', onPress: cycleSpeed},
-        {label: ab.a === null ? 'A-B repeat: set A' : ab.b === null ? 'A-B repeat: set B' : 'A-B repeat: turn off', icon: 'repeat', onPress: cycleAb},
-        {label: 'Cast', icon: 'cast', onPress: castCurrentTrack},
-        {label: 'Details', icon: 'info', onPress: () => setDetails(current)},
-        {label: 'Share', icon: 'share', onPress: () => Share.share({message: `${current.title} — ${current.artist}`}).catch(() => {})},
-        {label: 'Settings', icon: 'settings', onPress: () => setShowSettings(true)},
+        {
+          label: isFav ? "Remove from favourites" : "Add to favourites",
+          icon: "heart",
+          onPress: () => toggleFav(current.id),
+        },
+        {
+          label: "Add to playlist…",
+          icon: "plus",
+          onPress: () => playlistPicker(current),
+        },
+        {
+          label: "Queue",
+          icon: "queue",
+          onPress: () =>
+            closePlayer(() => {
+              setChip("Queue");
+              setTab("Library");
+            }),
+        },
+        { label: "Lyrics", icon: "lyrics", onPress: () => showLyrics(current) },
+        {
+          label: sleepMin ? `Sleep timer (${sleepMin}m)` : "Sleep timer",
+          icon: "timer",
+          onPress: () =>
+            setMenu({
+              title: "Sleep timer",
+              items: [0, 5, 10, 15, 30, 45, 60].map((m) => ({
+                label:
+                  m === 0 ? "Off" : `${m} minutes${sleepMin === m ? " ✓" : ""}`,
+                icon: "timer",
+                onPress: () => setSleep(m),
+              })),
+            }),
+        },
+        {
+          label: `Speed (${settings.speed}×)`,
+          icon: "speed",
+          onPress: cycleSpeed,
+        },
+        {
+          label:
+            ab.a === null
+              ? "A-B repeat: set A"
+              : ab.b === null
+              ? "A-B repeat: set B"
+              : "A-B repeat: turn off",
+          icon: "repeat",
+          onPress: cycleAb,
+        },
+        { label: "Cast", icon: "cast", onPress: castCurrentTrack },
+        { label: "Details", icon: "info", onPress: () => setDetails(current) },
+        {
+          label: "Share",
+          icon: "share",
+          onPress: () =>
+            Share.share({
+              message: `${current.title} — ${current.artist}`,
+            }).catch(() => {}),
+        },
+        {
+          label: "Settings",
+          icon: "settings",
+          onPress: () => setShowSettings(true),
+        },
       ],
     });
   };
 
   const renderPlayer = () => {
-    if (!current) { return null; }
+    if (!current) {
+      return null;
+    }
     const artUri = current.artwork || null;
     return (
-      <Modal visible={playerOpen} transparent animationType="none" statusBarTranslucent onRequestClose={() => closePlayer()}>
-        <View style={{flex: 1}}>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
-          backgroundColor: '#000',
-          opacity: playerDragY.interpolate({inputRange: [0, PLAYER_H], outputRange: [0.45, 0], extrapolate: 'clamp'}),
-        }]} />
-        <Animated.View style={[styles.player, StyleSheet.absoluteFill, {backgroundColor: PLAYER_SHADE,
-          transform: [{translateY: playerDragY}],
-        }]} {...playerPan.panHandlers}>
-          <View style={styles.playerTop}>
-            <GlassButton style={styles.glassBtn} onPress={() => closePlayer()}>
-              <LineIcon name="back" size={28} />
-            </GlassButton>
-            <GlassButton style={styles.glassBtn} onPress={playerMenu}>
-              <LineIcon name="settings" size={28} />
-            </GlassButton>
-          </View>
-          <Animated.View style={[styles.playerBody, {opacity: trackFade, transform: [{translateX: Animated.add(trackSlideX, playerDragX)}]}]}>
-            <BauhausPlayerDial
-              trackId={current.id}
-              playing={playing}
-              waveform={settings.visualizer !== 'off'}
-              durationFallback={current.duration}
-              artworkUri={artUri}
-              onArtworkPress={artworkTap}
-              onArtworkLongPress={() => setDetails(current)}
-              onZone={z => { seekZoneRef.current = z; }}
-            />
-            <Text numberOfLines={1} style={styles.playerTitle}>{current.title}</Text>
-            <View style={styles.artistRow}>
-              <Text numberOfLines={1} style={styles.playerArtist}>{String(current.artist || '').toUpperCase()}</Text>
-              <Pressable onPress={() => setDetails(current)} hitSlop={8} style={styles.codecBadge}>
-                <Text style={styles.codecText}>{extOf(current)}</Text>
-              </Pressable>
+      <Modal
+        visible={playerOpen}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={() => closePlayer()}
+      >
+        <View style={{ flex: 1 }}>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: "#000",
+                opacity: playerDragY.interpolate({
+                  inputRange: [0, PLAYER_H],
+                  outputRange: [0.45, 0],
+                  extrapolate: "clamp",
+                }),
+              },
+            ]}
+          />
+          <Animated.View
+            style={[
+              styles.player,
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: PLAYER_SHADE,
+                transform: [{ translateY: playerDragY }],
+              },
+            ]}
+            {...playerPan.panHandlers}
+          >
+            <View style={styles.playerTop}>
+              <GlassButton
+                style={styles.glassBtn}
+                onPress={() => closePlayer()}
+              >
+                <LineIcon name="back" size={28} />
+              </GlassButton>
+              <GlassButton style={styles.glassBtn} onPress={playerMenu}>
+                <LineIcon name="settings" size={28} />
+              </GlassButton>
             </View>
+            <Animated.View
+              style={[
+                styles.playerBody,
+                {
+                  opacity: trackFade,
+                  transform: [
+                    { translateX: Animated.add(trackSlideX, playerDragX) },
+                  ],
+                },
+              ]}
+            >
+              <BauhausPlayerDial
+                trackId={current.id}
+                playing={playing}
+                waveform={settings.visualizer !== "off"}
+                durationFallback={current.duration}
+                artworkUri={artUri}
+                onArtworkPress={artworkTap}
+                onArtworkLongPress={() => setDetails(current)}
+                onZone={(z) => {
+                  seekZoneRef.current = z;
+                }}
+              />
+              <Text numberOfLines={1} style={styles.playerTitle}>
+                {current.title}
+              </Text>
+              <View style={styles.artistRow}>
+                <Text numberOfLines={1} style={styles.playerArtist}>
+                  {String(current.artist || "").toUpperCase()}
+                </Text>
+                <Pressable
+                  onPress={() => setDetails(current)}
+                  hitSlop={8}
+                  style={styles.codecBadge}
+                >
+                  <Text style={styles.codecText}>{extOf(current)}</Text>
+                </Pressable>
+              </View>
+            </Animated.View>
+            <View style={styles.transport}>
+              <GlassButton style={styles.transportBtn} onPress={toggleShuffle}>
+                <LineIcon
+                  name="shuffle"
+                  color={shuffled ? "#F2C200" : "#FFFFFF"}
+                />
+              </GlassButton>
+              <GlassButton
+                icon="prev"
+                iconSize={40}
+                style={styles.transportBtn}
+                onPress={() => previousPressed()}
+              />
+              <GlassButton
+                icon={playing ? "pause" : "play"}
+                iconSize={38}
+                style={styles.playBlock}
+                onPress={togglePlay}
+              />
+              <GlassButton
+                icon="next"
+                iconSize={40}
+                style={styles.transportBtn}
+                onPress={() => skipNext()}
+              />
+              <GlassButton style={styles.transportBtn} onPress={cycleRepeat}>
+                <LineIcon
+                  name="repeat"
+                  color={repeat !== RepeatMode.Off ? "#F2C200" : "#FFFFFF"}
+                />
+                {repeat === RepeatMode.Track && (
+                  <Text style={styles.repeatOne}>1</Text>
+                )}
+              </GlassButton>
+            </View>
+            <BottomNav
+              onSelect={(label) => closePlayer(() => selectTab(label))}
+              style={styles.playerNav}
+            />
           </Animated.View>
-          <View style={styles.transport}>
-            <GlassButton style={styles.transportBtn} onPress={toggleShuffle}>
-              <LineIcon name="shuffle" color={shuffled ? '#F2C200' : '#FFFFFF'} />
-            </GlassButton>
-            <GlassButton icon="prev" iconSize={40} style={styles.transportBtn} onPress={() => previousPressed()} />
-            <GlassButton icon={playing ? 'pause' : 'play'} iconSize={38} style={styles.playBlock} onPress={togglePlay} />
-            <GlassButton icon="next" iconSize={40} style={styles.transportBtn} onPress={() => skipNext()} />
-            <GlassButton style={styles.transportBtn} onPress={cycleRepeat}>
-              <LineIcon name="repeat" color={repeat !== RepeatMode.Off ? '#F2C200' : '#FFFFFF'} />
-              {repeat === RepeatMode.Track && <Text style={styles.repeatOne}>1</Text>}
-            </GlassButton>
-          </View>
-          <BottomNav onSelect={label => closePlayer(() => selectTab(label))} style={styles.playerNav} />
-        </Animated.View>
         </View>
       </Modal>
     );
   };
 
   const renderMini = () => {
-    if (!current || playerOpen) { return null; }
+    if (!current || playerOpen) {
+      return null;
+    }
     return (
-      <View style={[styles.mini, {
-        backgroundColor: dark ? 'rgba(18,22,29,0.78)' : 'rgba(255,253,248,0.82)',
-        borderColor: dark ? 'rgba(255,255,255,0.16)' : 'rgba(23,21,18,0.12)',
-        shadowColor: '#000', shadowOpacity: dark ? 0.55 : 0.18, shadowRadius: 18,
-        shadowOffset: {width: 0, height: 8}, elevation: 12,
-      }]} {...miniPan.panHandlers}>
+      <View
+        style={[
+          styles.mini,
+          {
+            backgroundColor: dark
+              ? "rgba(18,22,29,0.78)"
+              : "rgba(255,253,248,0.82)",
+            borderColor: dark
+              ? "rgba(255,255,255,0.16)"
+              : "rgba(23,21,18,0.12)",
+            shadowColor: "#000",
+            shadowOpacity: dark ? 0.55 : 0.18,
+            shadowRadius: 18,
+            shadowOffset: { width: 0, height: 8 },
+            elevation: 12,
+          },
+        ]}
+        {...miniPan.panHandlers}
+      >
         <View pointerEvents="none" style={styles.miniGlassHighlight} />
         <MiniProgress durationFallback={current.duration} />
-        <Pressable onPress={openPlayer} style={{flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0}}>
-          <ArtworkImage key={`${current.id}-${current.artwork || 'noart'}`} uri={current.artwork} style={styles.miniArt} iconSize={20} fallbackBg={t.card2} iconColor={t.dim} />
-          <View style={{flex: 1, minWidth: 0, marginLeft: 10}}>
-            <Text numberOfLines={1} style={[styles.rowTitle, {color: t.text}]}>{current.title}</Text>
-            <Text numberOfLines={1} style={[styles.rowSub, {color: t.dim}]}>{current.artist}</Text>
+        <Pressable
+          onPress={openPlayer}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            flex: 1,
+            minWidth: 0,
+          }}
+        >
+          <ArtworkImage
+            key={`${current.id}-${current.artwork || "noart"}`}
+            uri={current.artwork}
+            style={styles.miniArt}
+            iconSize={20}
+            fallbackBg={t.card2}
+            iconColor={t.dim}
+          />
+          <View style={{ flex: 1, minWidth: 0, marginLeft: 10 }}>
+            <Text
+              numberOfLines={1}
+              style={[styles.rowTitle, { color: t.text }]}
+            >
+              {current.title}
+            </Text>
+            <Text numberOfLines={1} style={[styles.rowSub, { color: t.dim }]}>
+              {current.artist}
+            </Text>
           </View>
         </Pressable>
-        <Pressable hitSlop={6} onPress={() => previousPressed()} style={styles.miniCtrl}>
+        <Pressable
+          hitSlop={6}
+          onPress={() => previousPressed()}
+          style={styles.miniCtrl}
+        >
           <Icon name="prev" size={24} color={t.text} />
         </Pressable>
-        <Pressable onPress={togglePlay} style={[styles.miniPlay, {backgroundColor: t.primary}]}>
-          <Icon name={playing ? 'pause' : 'play'} size={24} color={t.onPrimary} />
+        <Pressable
+          onPress={togglePlay}
+          style={[styles.miniPlay, { backgroundColor: t.primary }]}
+        >
+          <Icon
+            name={playing ? "pause" : "play"}
+            size={24}
+            color={t.onPrimary}
+          />
         </Pressable>
-        <Pressable hitSlop={6} onPress={() => skipNext()} style={styles.miniCtrl}>
+        <Pressable
+          hitSlop={6}
+          onPress={() => skipNext()}
+          style={styles.miniCtrl}
+        >
           <Icon name="next" size={24} color={t.text} />
         </Pressable>
       </View>
     );
   };
 
-  const SettingRow = ({label, sub, value, onChange}) => (
-    <View style={[styles.settingRow, {borderColor: t.line}]}>
-      <View style={{flex: 1}}>
-        <Text style={[styles.rowTitle, {color: t.text}]}>{label}</Text>
-        {!!sub && <Text style={[styles.rowSub, {color: t.dim}]}>{sub}</Text>}
+  const SettingRow = ({ label, sub, value, onChange }) => (
+    <View style={[styles.settingRow, { borderColor: t.line }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowTitle, { color: t.text }]}>{label}</Text>
+        {!!sub && <Text style={[styles.rowSub, { color: t.dim }]}>{sub}</Text>}
       </View>
-      <Pressable onPress={() => onChange(!value)} hitSlop={8} style={{width: 52, height: 30, borderRadius: 15, padding: 3, justifyContent: 'center', backgroundColor: value ? t.primary : (dark ? '#3F3F46' : '#D8D2C4'), borderWidth: 1, borderColor: value ? t.primary : t.line}}>
-        <View style={{width: 22, height: 22, borderRadius: 11, backgroundColor: value ? '#FFFFFF' : '#FAFAFA', alignSelf: value ? 'flex-end' : 'flex-start', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 3, elevation: 3}} />
+      <Pressable
+        onPress={() => onChange(!value)}
+        hitSlop={8}
+        style={{
+          width: 52,
+          height: 30,
+          borderRadius: 15,
+          padding: 3,
+          justifyContent: "center",
+          backgroundColor: value ? t.primary : dark ? "#3F3F46" : "#D8D2C4",
+          borderWidth: 1,
+          borderColor: value ? t.primary : t.line,
+        }}
+      >
+        <View
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 11,
+            backgroundColor: value ? "#FFFFFF" : "#FAFAFA",
+            alignSelf: value ? "flex-end" : "flex-start",
+            shadowColor: "#000",
+            shadowOpacity: 0.35,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        />
       </Pressable>
     </View>
   );
 
   const renderSettings = () => (
-    <Modal visible={showSettings} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setShowSettings(false)}>
-      <View style={[styles.screen, {backgroundColor: t.bg}]}>
+    <Modal
+      visible={showSettings}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={() => setShowSettings(false)}
+    >
+      <View style={[styles.screen, { backgroundColor: t.bg }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => setShowSettings(false)} style={styles.iconBtn}><Icon name="back" size={26} color={t.text} /></Pressable>
-          <Text style={[styles.headerTitle, {color: t.text}]}>Settings</Text>
+          <Pressable
+            onPress={() => setShowSettings(false)}
+            style={styles.iconBtn}
+          >
+            <Icon name="back" size={26} color={t.text} />
+          </Pressable>
+          <Text style={[styles.headerTitle, { color: t.text }]}>Settings</Text>
         </View>
-        <ScrollView contentContainerStyle={{padding: 16, paddingBottom: 40}}>
-          <Text style={[styles.section, {color: t.dim}]}>APPEARANCE</Text>
-          <SettingRow label="Dark mode" sub="Studio black theme" value={dark} onChange={setDark} />
-          <SettingRow label="Compact rows" value={settings.compact} onChange={v => setSettings(s => ({...s, compact: v}))} />
-          <Text style={[styles.section, {color: t.dim}]}>PLAYBACK</Text>
-          <SettingRow label="Autoplay on open" sub="Resume playing when the app opens" value={settings.autoplay} onChange={v => setSettings(s => ({...s, autoplay: v}))} />
-          <SettingRow label="Haptics" value={settings.haptics} onChange={v => setSettings(s => ({...s, haptics: v}))} />
-          <SettingRow label="Animated waveform" value={settings.visualizer !== 'off'} onChange={v => setSettings(prev => ({...prev, visualizer: v ? 'bars' : 'off'}))} />
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={cycleSpeed}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Playback speed</Text>
-            <Text style={{color: t.dim}}>{settings.speed}×</Text>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+          <Text style={[styles.section, { color: t.dim }]}>APPEARANCE</Text>
+          <SettingRow
+            label="Dark mode"
+            sub="Studio black theme"
+            value={dark}
+            onChange={setDark}
+          />
+          <SettingRow
+            label="Compact rows"
+            value={settings.compact}
+            onChange={(v) => setSettings((s) => ({ ...s, compact: v }))}
+          />
+          <Text style={[styles.section, { color: t.dim }]}>PLAYBACK</Text>
+          <SettingRow
+            label="Autoplay on open"
+            sub="Resume playing when the app opens"
+            value={settings.autoplay}
+            onChange={(v) => setSettings((s) => ({ ...s, autoplay: v }))}
+          />
+          <SettingRow
+            label="Haptics"
+            value={settings.haptics}
+            onChange={(v) => setSettings((s) => ({ ...s, haptics: v }))}
+          />
+          <SettingRow
+            label="Animated waveform"
+            value={settings.visualizer !== "off"}
+            onChange={(v) =>
+              setSettings((prev) => ({
+                ...prev,
+                visualizer: v ? "bars" : "off",
+              }))
+            }
+          />
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={cycleSpeed}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Playback speed
+            </Text>
+            <Text style={{ color: t.dim }}>{settings.speed}×</Text>
           </Pressable>
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={() => setMenu({title: 'Equalizer preset', items: ['flat', 'bass', 'vocal', 'treble', 'live'].map(s => ({
-            label: `${settings.eq === s ? '✓ ' : ''}${s}`, onPress: async () => {
-              setSettings(prev => ({...prev, eq: s}));
-              try { await KatExtras.setEqPreset(s); toast(`EQ: ${s}`); }
-              catch (e) { toast('EQ not available on this device'); }
-            },
-          }))})}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Equalizer preset</Text>
-            <Text style={{color: t.dim, textTransform: 'capitalize'}}>{settings.eq || 'flat'}</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={() =>
+              setMenu({
+                title: "Equalizer preset",
+                items: ["flat", "bass", "vocal", "treble", "live"].map((s) => ({
+                  label: `${settings.eq === s ? "✓ " : ""}${s}`,
+                  onPress: async () => {
+                    setSettings((prev) => ({ ...prev, eq: s }));
+                    try {
+                      await KatExtras.setEqPreset(s);
+                      toast(`EQ: ${s}`);
+                    } catch (e) {
+                      toast("EQ not available on this device");
+                    }
+                  },
+                })),
+              })
+            }
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Equalizer preset
+            </Text>
+            <Text style={{ color: t.dim, textTransform: "capitalize" }}>
+              {settings.eq || "flat"}
+            </Text>
           </Pressable>
-          <Text style={[styles.section, {color: t.dim}]}>CAST & WIDGET</Text>
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={async () => {
-            try { await KatExtras.showCast(); } catch (e) { toast('Cast not available'); }
-          }}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Cast to TV / speaker</Text>
+          <Text style={[styles.section, { color: t.dim }]}>CAST & WIDGET</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={async () => {
+              try {
+                await KatExtras.showCast();
+              } catch (e) {
+                toast("Cast not available");
+              }
+            }}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Cast to TV / speaker
+            </Text>
             <Icon name="cast" size={22} color={t.dim} />
           </Pressable>
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={async () => {
-            try {
-              const ok = await KatExtras.pinWidget();
-              toast(ok ? 'Widget pin requested' : 'Long-press home screen → Widgets → Aurelia');
-            } catch (e) { toast('Long-press home screen → Widgets → Aurelia'); }
-          }}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Add home-screen widget</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={async () => {
+              try {
+                const ok = await KatExtras.pinWidget();
+                toast(
+                  ok
+                    ? "Widget pin requested"
+                    : "Long-press home screen → Widgets → Aurelia",
+                );
+              } catch (e) {
+                toast("Long-press home screen → Widgets → Aurelia");
+              }
+            }}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Add home-screen widget
+            </Text>
             <Icon name="widget" size={22} color={t.dim} />
           </Pressable>
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={async () => {
-            try { Alert.alert('Audio output', await KatExtras.outputDevices()); }
-            catch (e) { toast('Output info unavailable'); }
-          }}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Audio output devices</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={async () => {
+              try {
+                Alert.alert("Audio output", await KatExtras.outputDevices());
+              } catch (e) {
+                toast("Output info unavailable");
+              }
+            }}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Audio output devices
+            </Text>
             <Icon name="volume" size={22} color={t.dim} />
           </Pressable>
-          <Text style={[styles.section, {color: t.dim}]}>LIBRARY</Text>
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={scan}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Rescan library</Text>
-            <Text style={{color: t.dim}}>{allTracks.length} songs</Text>
+          <Text style={[styles.section, { color: t.dim }]}>LIBRARY</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={scan}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Rescan library
+            </Text>
+            <Text style={{ color: t.dim }}>{allTracks.length} songs</Text>
           </Pressable>
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={importFiles}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Import audio files</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={importFiles}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Import audio files
+            </Text>
             <Icon name="plus" size={22} color={t.dim} />
           </Pressable>
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={() => { setShowSettings(false); setShowStats(true); }}>
-            <Text style={[styles.rowTitle, {color: t.text, flex: 1}]}>Listening stats & library health</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={() => {
+              setShowSettings(false);
+              setShowStats(true);
+            }}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Listening stats & library health
+            </Text>
             <Icon name="chart" size={22} color={t.dim} />
           </Pressable>
-          <Pressable style={[styles.settingRow, {borderColor: t.line}]} onPress={() => Alert.alert('Clear listening history?', 'Play counts and recent list will be cleared.', [
-            {text: 'Cancel', style: 'cancel'},
-            {text: 'Clear', style: 'destructive', onPress: () => { setCounts({}); setRecent([]); setLastPlayedAt({}); toast('History cleared'); }},
-          ])}>
-            <Text style={[styles.rowTitle, {color: DESTRUCTIVE, flex: 1}]}>Clear listening history</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={() =>
+              Alert.alert(
+                "Clear listening history?",
+                "Play counts and recent list will be cleared.",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Clear",
+                    style: "destructive",
+                    onPress: () => {
+                      setCounts({});
+                      setRecent([]);
+                      setLastPlayedAt({});
+                      toast("History cleared");
+                    },
+                  },
+                ],
+              )
+            }
+          >
+            <Text style={[styles.rowTitle, { color: DESTRUCTIVE, flex: 1 }]}>
+              Clear listening history
+            </Text>
           </Pressable>
-          <Text style={[styles.section, {color: t.dim}]}>ABOUT</Text>
-          <Text style={{color: t.dim, lineHeight: 21}}>
-            Aurelia v{VERSION} — React Native edition. Fully offline: your library, playlists,
-            favourites and stats stay on this phone. Internet is used only for Cast streaming to your own TV/speaker on your Wi-Fi. No account, no ads.
+          <Text style={[styles.section, { color: t.dim }]}>ABOUT</Text>
+          <Text style={{ color: t.dim, lineHeight: 21 }}>
+            Aurelia v{VERSION} — React Native edition. Fully offline: your
+            library, playlists, favourites and stats stay on this phone.
+            Internet is used only for Cast streaming to your own TV/speaker on
+            your Wi-Fi. No account, no ads.
           </Text>
         </ScrollView>
       </View>
@@ -1293,29 +2829,55 @@ export default function App() {
   );
 
   const renderStats = () => (
-    <Modal visible={showStats} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setShowStats(false)}>
-      <View style={[styles.screen, {backgroundColor: t.bg}]}>
+    <Modal
+      visible={showStats}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={() => setShowStats(false)}
+    >
+      <View style={[styles.screen, { backgroundColor: t.bg }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => setShowStats(false)} style={styles.iconBtn}><Icon name="back" size={26} color={t.text} /></Pressable>
-          <Text style={[styles.headerTitle, {color: t.text}]}>Your library</Text>
+          <Pressable onPress={() => setShowStats(false)} style={styles.iconBtn}>
+            <Icon name="back" size={26} color={t.text} />
+          </Pressable>
+          <Text style={[styles.headerTitle, { color: t.text }]}>
+            Your library
+          </Text>
         </View>
-        <ScrollView contentContainerStyle={{padding: 16, paddingBottom: 40}}>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
           <View style={styles.statGrid}>
-            {[['Songs', stats.songs], ['Albums', stats.albums], ['Artists', stats.artists], ['Favourites', stats.favs],
-              ['Playlists', stats.playlists], ['Total plays', stats.totalPlays], ['Lossless', stats.lossless], ['Possible duplicates', stats.dupes],
+            {[
+              ["Songs", stats.songs],
+              ["Albums", stats.albums],
+              ["Artists", stats.artists],
+              ["Favourites", stats.favs],
+              ["Playlists", stats.playlists],
+              ["Total plays", stats.totalPlays],
+              ["Lossless", stats.lossless],
+              ["Possible duplicates", stats.dupes],
             ].map(([label, value]) => (
-              <View key={label} style={[styles.statCard, {backgroundColor: t.card}]}>
-                <Text style={[styles.statValue, {color: t.text}]}>{value}</Text>
-                <Text style={{color: t.dim}}>{label}</Text>
+              <View
+                key={label}
+                style={[styles.statCard, { backgroundColor: t.card }]}
+              >
+                <Text style={[styles.statValue, { color: t.text }]}>
+                  {value}
+                </Text>
+                <Text style={{ color: t.dim }}>{label}</Text>
               </View>
             ))}
           </View>
-          <Text style={[styles.section, {color: t.dim}]}>COLLECTION</Text>
-          <Text style={{color: t.text, lineHeight: 24}}>
-            Total duration: {fmtDur(stats.duration)}{'\n'}
-            Total size: {fmtSize(stats.size)}{'\n'}
-            {stats.topTrack ? `Most played: ${stats.topTrack.title} (${stats.topPlays} plays)\n` : ''}
-            {stats.topArtist ? `Top artist: ${stats.topArtist}` : ''}
+          <Text style={[styles.section, { color: t.dim }]}>COLLECTION</Text>
+          <Text style={{ color: t.text, lineHeight: 24 }}>
+            Total duration: {fmtDur(stats.duration)}
+            {"\n"}
+            Total size: {fmtSize(stats.size)}
+            {"\n"}
+            {stats.topTrack
+              ? `Most played: ${stats.topTrack.title} (${stats.topPlays} plays)\n`
+              : ""}
+            {stats.topArtist ? `Top artist: ${stats.topArtist}` : ""}
           </Text>
         </ScrollView>
       </View>
@@ -1325,35 +2887,95 @@ export default function App() {
   const renderSearch = () => {
     if (!searchResults) {
       return (
-        <ScrollView onScroll={handleScroll} scrollEventThrottle={16} contentContainerStyle={styles.listPad}>
+        <ScrollView
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={styles.listPad}
+        >
           {pageHeader}
-          <Empty title="Search your collection" sub="Songs, albums and artists — all offline." />
+          <Empty
+            title="Search your collection"
+            sub="Songs, albums and artists — all offline."
+          />
         </ScrollView>
       );
     }
     return (
-      <ScrollView onScroll={handleScroll} scrollEventThrottle={16} contentContainerStyle={styles.listPad}>
+      <ScrollView
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={styles.listPad}
+      >
         {pageHeader}
-        {!!searchResults.albums.length && <Text style={[styles.section, {color: t.dim}]}>ALBUMS</Text>}
-        {searchResults.albums.map(g => (
-          <Pressable key={g.name} onPress={() => setGroup({type: 'Album', name: g.name, list: g.list})} style={[styles.row, {backgroundColor: t.card}]}>
-            <View style={[styles.thumb, styles.thumbFallback, {backgroundColor: t.card2}]}><Icon name="album" size={22} color={t.dim} /></View>
-            <View style={{flex: 1}}><Text style={[styles.rowTitle, {color: t.text}]}>{g.name}</Text>
-            <Text style={[styles.rowSub, {color: t.dim}]}>{g.list.length} songs</Text></View>
+        {!!searchResults.albums.length && (
+          <Text style={[styles.section, { color: t.dim }]}>ALBUMS</Text>
+        )}
+        {searchResults.albums.map((g) => (
+          <Pressable
+            key={g.name}
+            onPress={() =>
+              setGroup({ type: "Album", name: g.name, list: g.list })
+            }
+            style={[styles.row, { backgroundColor: t.card }]}
+          >
+            <View
+              style={[
+                styles.thumb,
+                styles.thumbFallback,
+                { backgroundColor: t.card2 },
+              ]}
+            >
+              <Icon name="album" size={22} color={t.dim} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: t.text }]}>{g.name}</Text>
+              <Text style={[styles.rowSub, { color: t.dim }]}>
+                {g.list.length} songs
+              </Text>
+            </View>
           </Pressable>
         ))}
-        {!!searchResults.artists.length && <Text style={[styles.section, {color: t.dim}]}>ARTISTS</Text>}
-        {searchResults.artists.map(g => (
-          <Pressable key={g.name} onPress={() => setGroup({type: 'Artist', name: g.name, list: g.list})} style={[styles.row, {backgroundColor: t.card}]}>
-            <View style={[styles.thumb, styles.thumbFallback, {backgroundColor: t.card2}]}><Icon name="artist" size={22} color={t.dim} /></View>
-            <View style={{flex: 1}}><Text style={[styles.rowTitle, {color: t.text}]}>{g.name}</Text>
-            <Text style={[styles.rowSub, {color: t.dim}]}>{g.list.length} songs</Text></View>
+        {!!searchResults.artists.length && (
+          <Text style={[styles.section, { color: t.dim }]}>ARTISTS</Text>
+        )}
+        {searchResults.artists.map((g) => (
+          <Pressable
+            key={g.name}
+            onPress={() =>
+              setGroup({ type: "Artist", name: g.name, list: g.list })
+            }
+            style={[styles.row, { backgroundColor: t.card }]}
+          >
+            <View
+              style={[
+                styles.thumb,
+                styles.thumbFallback,
+                { backgroundColor: t.card2 },
+              ]}
+            >
+              <Icon name="artist" size={22} color={t.dim} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: t.text }]}>{g.name}</Text>
+              <Text style={[styles.rowSub, { color: t.dim }]}>
+                {g.list.length} songs
+              </Text>
+            </View>
           </Pressable>
         ))}
-        <Text style={[styles.section, {color: t.dim}]}>SONGS</Text>
-        {searchResults.songs.length
-          ? searchResults.songs.map((x, i) => <TrackRow key={x.id} {...rowProps(x, i, searchResults.songs)} />)
-          : <Empty title="No results" sub={`Nothing matches “${query}”.`} actionLabel="Clear search" onAction={() => setQuery('')} />}
+        <Text style={[styles.section, { color: t.dim }]}>SONGS</Text>
+        {searchResults.songs.length ? (
+          searchResults.songs.map((x, i) => (
+            <TrackRow key={x.id} {...rowProps(x, i, searchResults.songs)} />
+          ))
+        ) : (
+          <Empty
+            title="No results"
+            sub={`Nothing matches “${query}”.`}
+            actionLabel="Clear search"
+            onAction={() => setQuery("")}
+          />
+        )}
       </ScrollView>
     );
   };
@@ -1361,119 +2983,329 @@ export default function App() {
   // Masthead + chips + rails live INSIDE the scrolling list (ListHeaderComponent),
   // so the whole page scrolls — not just the track rows.
   const pageHeader = group ? null : (
-    <View style={{marginHorizontal: -14}}>
-      <Text style={[styles.kicker, {color: t.primary}]}>LOCAL LIBRARY</Text>
-      <Text style={[styles.masthead, {color: t.text}]}>{tab === 'Library' ? 'Library' : tab === 'Playlists' ? 'Playlists' : 'Aurelia'}</Text>
-      <Text style={[styles.mastSub, {color: t.dim}]}>
-        {allTracks.length} TRACKS • {fmtDur(allTracks.reduce((a, x) => a + (x.duration || 0), 0)).toUpperCase()} · {fmtSize(allTracks.reduce((a, x) => a + (x.size || 0), 0)).toUpperCase()}
+    <View style={{ marginHorizontal: -14 }}>
+      <Text style={[styles.kicker, { color: t.primary }]}>LOCAL LIBRARY</Text>
+      <Text style={[styles.masthead, { color: t.text }]}>
+        {tab === "Library"
+          ? "Library"
+          : tab === "Playlists"
+          ? "Playlists"
+          : "Aurelia"}
       </Text>
-      {tab !== 'Search' && !group && allTracks.length > 0 && (
+      <Text style={[styles.mastSub, { color: t.dim }]}>
+        {allTracks.length} TRACKS •{" "}
+        {fmtDur(
+          allTracks.reduce((a, x) => a + (x.duration || 0), 0),
+        ).toUpperCase()}{" "}
+        ·{" "}
+        {fmtSize(
+          allTracks.reduce((a, x) => a + (x.size || 0), 0),
+        ).toUpperCase()}
+      </Text>
+      {tab !== "Search" && !group && allTracks.length > 0 && (
         <View style={styles.shuffleRow}>
-          <Pressable onPress={() => playList(shuffleArr(allTracks), 0)} style={[styles.shufflePill, {backgroundColor: t.primary}]}>
+          <Pressable
+            onPress={() => playList(shuffleArr(allTracks), 0)}
+            style={[styles.shufflePill, { backgroundColor: t.primary }]}
+          >
             <Icon name="shuffle" size={16} color={t.onPrimary} />
-            <Text style={[styles.coralBtnText, {color: t.onPrimary}]}> Shuffle all</Text>
+            <Text style={[styles.coralBtnText, { color: t.onPrimary }]}>
+              {" "}
+              Shuffle all
+            </Text>
           </Pressable>
         </View>
       )}
 
-      {(tab === 'Search' || searchOpen) && (
-        <View style={[styles.searchBar, {backgroundColor: t.input, borderColor: t.line}]}>
+      {(tab === "Search" || searchOpen) && (
+        <View
+          style={[
+            styles.searchBar,
+            { backgroundColor: t.input, borderColor: t.line },
+          ]}
+        >
           <Icon name="search" size={20} color={t.dim} />
           <TextInput
-            value={query} onChangeText={setQuery} autoFocus={tab === 'Search'}
-            placeholder="Search songs, albums, artists" placeholderTextColor={t.dim}
-            style={[styles.searchInput, {color: t.text}]} returnKeyType="search" />
+            value={query}
+            onChangeText={setQuery}
+            autoFocus={tab === "Search"}
+            placeholder="Search songs, albums, artists"
+            placeholderTextColor={t.dim}
+            style={[styles.searchInput, { color: t.text }]}
+            returnKeyType="search"
+          />
           {!!query && (
-            <Pressable onPress={() => setQuery('')}><Icon name="close" size={20} color={t.dim} /></Pressable>
+            <Pressable onPress={() => setQuery("")}>
+              <Icon name="close" size={20} color={t.dim} />
+            </Pressable>
           )}
         </View>
       )}
 
-      {tab !== 'Search' && !group && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll} contentContainerStyle={styles.chips}>
-          {CHIPS.map(c => (
-            <Pressable key={c} onPress={() => { expandHeader(); setChip(c); setTab(c === 'Queue' || c === 'Playlists' ? 'Library' : 'Home'); }}
-              style={[styles.chip, {backgroundColor: chip === c ? 'rgba(124,231,193,0.14)' : t.chip, borderColor: chip === c ? t.primary : t.line}]}>
-              <Text style={{color: chip === c ? t.primary : t.text, fontWeight: '600', fontSize: 13}}>{c}</Text>
+      {tab !== "Search" && !group && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipsScroll}
+          contentContainerStyle={styles.chips}
+        >
+          {CHIPS.map((c) => (
+            <Pressable
+              key={c}
+              onPress={() => {
+                expandHeader();
+                setChip(c);
+                setTab(c === "Queue" || c === "Playlists" ? "Library" : "Home");
+              }}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor:
+                    chip === c ? "rgba(124,231,193,0.14)" : t.chip,
+                  borderColor: chip === c ? t.primary : t.line,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: chip === c ? t.primary : t.text,
+                  fontWeight: "600",
+                  fontSize: 13,
+                }}
+              >
+                {c}
+              </Text>
             </Pressable>
           ))}
         </ScrollView>
       )}
 
-      {tab === 'Home' && chip === 'Songs' && !group && !loading && allTracks.length > 0 && (
-        <View>
-          <View style={styles.railHead}>
-            <Text style={[styles.railTitle, {color: t.text}]}>Recently added</Text>
-            <Pressable onPress={() => setChip('Recently added')}><Text style={{color: t.primary, fontWeight: '700'}}>See all</Text></Pressable>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-            {[...allTracks].sort((a, b) => (b.dateAdded || 0) - (a.dateAdded || 0)).slice(0, 12).map(tr => (
-              <Pressable key={String(tr.id)} onPress={() => playTrackIn(allTracks, tr)} style={styles.card}>
-                <ArtworkImage uri={tr.artwork} style={styles.cardArt} iconSize={34} fallbackBg={t.card2} iconColor={t.dim} />
-                <Text numberOfLines={1} style={[styles.cardTitle, {color: t.text}]}>{tr.album && tr.album !== '<unknown>' ? tr.album : tr.title}</Text>
-                <Text numberOfLines={1} style={[styles.cardSub, {color: t.dim}]}>{tr.artist && tr.artist !== '<unknown>' ? tr.artist : 'Unknown artist'}</Text>
+      {tab === "Home" &&
+        chip === "Songs" &&
+        !group &&
+        !loading &&
+        allTracks.length > 0 && (
+          <View>
+            <View style={styles.railHead}>
+              <Text style={[styles.railTitle, { color: t.text }]}>
+                Recently added
+              </Text>
+              <Pressable onPress={() => setChip("Recently added")}>
+                <Text style={{ color: t.primary, fontWeight: "700" }}>
+                  See all
+                </Text>
               </Pressable>
-            ))}
-          </ScrollView>
-          <View style={styles.railHead}>
-            <Text style={[styles.railTitle, {color: t.text}]}>Albums</Text>
-            <Pressable onPress={() => { setChip('Albums'); setTab('Library'); }}><Text style={{color: t.primary, fontWeight: '700'}}>See all</Text></Pressable>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-            {groups.Albums.slice(0, 12).map(g => (
-              <Pressable key={g.name} onPress={() => setGroup({type: 'Album', name: g.name, list: sortedTracks(g.list)})} style={styles.card}>
-                <ArtworkImage uri={g.list[0] ? g.list[0].artwork : null} style={styles.cardArt} iconSize={34} fallbackBg={t.card2} iconColor={t.dim} />
-                <Text numberOfLines={1} style={[styles.cardTitle, {color: t.text}]}>{g.name}</Text>
-                <Text numberOfLines={1} style={[styles.cardSub, {color: t.dim}]}>{g.list[0] ? g.list[0].artist : ''} · {g.list.length} tracks</Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.rail}
+            >
+              {[...allTracks]
+                .sort((a, b) => (b.dateAdded || 0) - (a.dateAdded || 0))
+                .slice(0, 12)
+                .map((tr) => (
+                  <Pressable
+                    key={String(tr.id)}
+                    onPress={() => playTrackIn(allTracks, tr)}
+                    style={styles.card}
+                  >
+                    <ArtworkImage
+                      uri={tr.artwork}
+                      style={styles.cardArt}
+                      iconSize={34}
+                      fallbackBg={t.card2}
+                      iconColor={t.dim}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.cardTitle, { color: t.text }]}
+                    >
+                      {tr.album && tr.album !== "<unknown>"
+                        ? tr.album
+                        : tr.title}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.cardSub, { color: t.dim }]}
+                    >
+                      {tr.artist && tr.artist !== "<unknown>"
+                        ? tr.artist
+                        : "Unknown artist"}
+                    </Text>
+                  </Pressable>
+                ))}
+            </ScrollView>
+            <View style={styles.railHead}>
+              <Text style={[styles.railTitle, { color: t.text }]}>Albums</Text>
+              <Pressable
+                onPress={() => {
+                  setChip("Albums");
+                  setTab("Library");
+                }}
+              >
+                <Text style={{ color: t.primary, fontWeight: "700" }}>
+                  See all
+                </Text>
               </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      )}
-
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.rail}
+            >
+              {groups.Albums.slice(0, 12).map((g) => (
+                <Pressable
+                  key={g.name}
+                  onPress={() =>
+                    setGroup({
+                      type: "Album",
+                      name: g.name,
+                      list: sortedTracks(g.list),
+                    })
+                  }
+                  style={styles.card}
+                >
+                  <ArtworkImage
+                    uri={g.list[0] ? g.list[0].artwork : null}
+                    style={styles.cardArt}
+                    iconSize={34}
+                    fallbackBg={t.card2}
+                    iconColor={t.dim}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.cardTitle, { color: t.text }]}
+                  >
+                    {g.name}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.cardSub, { color: t.dim }]}
+                  >
+                    {g.list[0] ? g.list[0].artist : ""} · {g.list.length} tracks
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
     </View>
   );
 
   return (
-    <View style={[styles.screen, {backgroundColor: t.bg}]}>
-      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} backgroundColor={t.bg} />
-      <Animated.View style={{overflow: 'hidden', opacity: headerAnim,
-        height: headerAnim.interpolate({inputRange: [0, 1], outputRange: [0, 64]}),
-        transform: [{translateY: headerAnim.interpolate({inputRange: [0, 1], outputRange: [-14, 0]})}]}}>
-      <View style={styles.header}>
-        <View style={[styles.logo, {backgroundColor: t.primary}]}><Icon name="play" size={20} color={t.onPrimary} /></View>
-        <View style={{flex: 1}}>
-          <Text style={[styles.wordmark, {color: t.text}]}>Aurelia</Text>
-          <Text style={{color: t.dim, fontSize: 11, letterSpacing: 2, fontWeight: '700'}}>LOCAL LIBRARY</Text>
+    <View style={[styles.screen, { backgroundColor: t.bg }]}>
+      <StatusBar
+        barStyle={dark ? "light-content" : "dark-content"}
+        backgroundColor={t.bg}
+      />
+      <Animated.View
+        style={{
+          overflow: "hidden",
+          opacity: headerAnim,
+          height: headerAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, 64],
+          }),
+          transform: [
+            {
+              translateY: headerAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [-14, 0],
+              }),
+            },
+          ],
+        }}
+      >
+        <View style={styles.header}>
+          <View style={[styles.logo, { backgroundColor: t.primary }]}>
+            <Icon name="play" size={20} color={t.onPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.wordmark, { color: t.text }]}>Aurelia</Text>
+            <Text
+              style={{
+                color: t.dim,
+                fontSize: 11,
+                letterSpacing: 2,
+                fontWeight: "700",
+              }}
+            >
+              LOCAL LIBRARY
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              setDark(!dark);
+              toast(dark ? "Light mode" : "Dark mode");
+            }}
+            style={styles.iconBtn}
+          >
+            <Icon name={dark ? "sun" : "moon"} size={24} color={t.text} />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setTab("Search");
+              setSearchOpen(true);
+            }}
+            style={styles.iconBtn}
+          >
+            <Icon name="search" size={24} color={t.text} />
+          </Pressable>
+          <Pressable onPress={importFiles} style={styles.iconBtn}>
+            <Icon name="plus" size={26} color={t.text} />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Settings"
+            onPress={() => setShowSettings(true)}
+            style={styles.iconBtn}
+          >
+            <Icon name="settings" size={24} color={t.text} />
+          </Pressable>
         </View>
-        <Pressable onPress={() => { setDark(!dark); toast(dark ? 'Light mode' : 'Dark mode'); }} style={styles.iconBtn}>
-          <Icon name={dark ? 'sun' : 'moon'} size={24} color={t.text} />
-        </Pressable>
-        <Pressable onPress={() => { setTab('Search'); setSearchOpen(true); }} style={styles.iconBtn}>
-          <Icon name="search" size={24} color={t.text} />
-        </Pressable>
-        <Pressable onPress={importFiles} style={styles.iconBtn}><Icon name="plus" size={26} color={t.text} /></Pressable>
-        <Pressable accessibilityLabel="Settings" onPress={() => setShowSettings(true)} style={styles.iconBtn}>
-          <Icon name="settings" size={24} color={t.text} />
-        </Pressable>
-      </View>
       </Animated.View>
 
-      <View style={{flex: 1}}>
-        {loading
-          ? <View style={{flex: 1}}><View style={{paddingHorizontal: 14}}>{pageHeader}</View><View style={styles.empty}><ActivityIndicator size="large" color={t.primary} /><Text style={{color: t.dim, marginTop: 12}}>Scanning your library…</Text></View></View>
-          : denied
-            ? <ScrollView contentContainerStyle={styles.listPad}>{pageHeader}<Empty title="Library access needed" sub="Allow audio access so Aurelia can find your songs." actionLabel="Allow access" onAction={scan} /></ScrollView>
-            : tab === 'Search' && !group
-              ? renderSearch()
-              : renderCollection()}
+      <View style={{ flex: 1 }}>
+        {loading ? (
+          <View style={{ flex: 1 }}>
+            <View style={{ paddingHorizontal: 14 }}>{pageHeader}</View>
+            <View style={styles.empty}>
+              <ActivityIndicator size="large" color={t.primary} />
+              <Text style={{ color: t.dim, marginTop: 12 }}>
+                Scanning your library…
+              </Text>
+            </View>
+          </View>
+        ) : denied ? (
+          <ScrollView contentContainerStyle={styles.listPad}>
+            {pageHeader}
+            <Empty
+              title="Library access needed"
+              sub="Allow audio access so Aurelia can find your songs."
+              actionLabel="Allow access"
+              onAction={scan}
+            />
+          </ScrollView>
+        ) : tab === "Search" && !group ? (
+          renderSearch()
+        ) : (
+          renderCollection()
+        )}
       </View>
 
       {!!undo && (
-        <View style={[styles.undoBar, {backgroundColor: t.card2}]}>
-          <Text style={{color: t.text, flex: 1}} numberOfLines={1}>Removed {undo.track.title}</Text>
-          <Pressable onPress={async () => { await TrackPlayer.add(toPlayerTrack(undo.track), undo.index); refreshQueue(); setUndo(null); }}>
-            <Text style={{color: t.primary, fontWeight: '700'}}>UNDO</Text>
+        <View style={[styles.undoBar, { backgroundColor: t.card2 }]}>
+          <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>
+            Removed {undo.track.title}
+          </Text>
+          <Pressable
+            onPress={async () => {
+              await TrackPlayer.add(toPlayerTrack(undo.track), undo.index);
+              refreshQueue();
+              setUndo(null);
+            }}
+          >
+            <Text style={{ color: t.primary, fontWeight: "700" }}>UNDO</Text>
           </Pressable>
         </View>
       )}
@@ -1485,82 +3317,216 @@ export default function App() {
         color={t.text}
         dim={t.dim}
         onSelect={selectTab}
-        style={{backgroundColor: t.bg, borderColor: t.line}}
+        style={{ backgroundColor: t.bg, borderColor: t.line }}
       />
 
       {renderPlayer()}
       {renderSettings()}
       {renderStats()}
 
-      <Modal visible={!!menu} transparent animationType="none" onRequestClose={() => closeSheet()}>
-        <Animated.View style={[styles.scrim, {backgroundColor: sheetY.interpolate({
-          inputRange: [0, 560], outputRange: ['rgba(0,0,0,0.55)', 'rgba(0,0,0,0)']})}]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => closeSheet()} />
-          <Animated.View style={[styles.sheet, {backgroundColor: t.card, borderColor: t.line,
-            transform: [{translateY: sheetY}]}]}>
-            <View {...sheetPan.panHandlers} style={{paddingBottom: 4}}>
-              <View style={[styles.sheetHandle, {backgroundColor: t.dim}]} />
+      <Modal
+        visible={!!menu}
+        transparent
+        animationType="none"
+        onRequestClose={() => closeSheet()}
+      >
+        <Animated.View
+          style={[
+            styles.scrim,
+            {
+              backgroundColor: sheetY.interpolate({
+                inputRange: [0, 560],
+                outputRange: ["rgba(0,0,0,0.55)", "rgba(0,0,0,0)"],
+              }),
+            },
+          ]}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => closeSheet()}
+          />
+          <Animated.View
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: t.card,
+                borderColor: t.line,
+                transform: [{ translateY: sheetY }],
+              },
+            ]}
+          >
+            <View {...sheetPan.panHandlers} style={{ paddingBottom: 4 }}>
+              <View style={[styles.sheetHandle, { backgroundColor: t.dim }]} />
             </View>
             <View style={styles.sheetHead}>
-              <ArtworkImage key={(menu && menu.artwork) || 'noart'} uri={menu ? menu.artwork : null} style={styles.sheetArt} iconSize={24} fallbackBg={t.card2} iconColor={t.dim} />
-              <View style={{flex: 1, minWidth: 0}}>
-                <Text numberOfLines={2} style={[styles.sheetTitle, {color: t.text}]}>{menu && menu.title}</Text>
-                {!!(menu && menu.subtitle) && <Text numberOfLines={1} style={{color: t.dim, marginTop: 2}}>{menu.subtitle}</Text>}
+              <ArtworkImage
+                key={(menu && menu.artwork) || "noart"}
+                uri={menu ? menu.artwork : null}
+                style={styles.sheetArt}
+                iconSize={24}
+                fallbackBg={t.card2}
+                iconColor={t.dim}
+              />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text
+                  numberOfLines={2}
+                  style={[styles.sheetTitle, { color: t.text }]}
+                >
+                  {menu && menu.title}
+                </Text>
+                {!!(menu && menu.subtitle) && (
+                  <Text
+                    numberOfLines={1}
+                    style={{ color: t.dim, marginTop: 2 }}
+                  >
+                    {menu.subtitle}
+                  </Text>
+                )}
               </View>
-              <Pressable accessibilityLabel="Close" onPress={() => closeSheet()} style={styles.iconBtn}>
+              <Pressable
+                accessibilityLabel="Close"
+                onPress={() => closeSheet()}
+                style={styles.iconBtn}
+              >
                 <Icon name="close" size={20} color={t.dim} />
               </Pressable>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
-              {menu && menu.items.map((item, i) => (
-                <Pressable key={i} onPress={() => closeSheet(() => setTimeout(item.onPress, 30))}
-                  style={({pressed}) => [styles.sheetItem, {backgroundColor: pressed ? t.card2 : 'transparent'}]}>
-                  <View style={[styles.sheetItemIcon, {backgroundColor: item.danger ? 'rgba(239,68,68,0.12)' : 'rgba(124,231,193,0.10)', borderColor: t.line}]}>
-                    <Icon name={item.icon || 'play'} size={20} color={item.danger ? DESTRUCTIVE : t.primary} />
-                  </View>
-                  <View style={{flex: 1, minWidth: 0}}>
-                    <Text style={{color: item.danger ? DESTRUCTIVE : t.text, fontSize: 16, fontWeight: '600'}}>{item.label}</Text>
-                    {!!item.hint && <Text numberOfLines={1} style={{color: t.dim, fontSize: 12, marginTop: 1}}>{item.hint}</Text>}
-                  </View>
-                  <Text style={{color: t.faint, fontSize: 18}}>›</Text>
-                </Pressable>
-              ))}
+              {menu &&
+                menu.items.map((item, i) => (
+                  <Pressable
+                    key={i}
+                    onPress={() =>
+                      closeSheet(() => setTimeout(item.onPress, 30))
+                    }
+                    style={({ pressed }) => [
+                      styles.sheetItem,
+                      { backgroundColor: pressed ? t.card2 : "transparent" },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.sheetItemIcon,
+                        {
+                          backgroundColor: item.danger
+                            ? "rgba(239,68,68,0.12)"
+                            : "rgba(124,231,193,0.10)",
+                          borderColor: t.line,
+                        },
+                      ]}
+                    >
+                      <Icon
+                        name={item.icon || "play"}
+                        size={20}
+                        color={item.danger ? DESTRUCTIVE : t.primary}
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text
+                        style={{
+                          color: item.danger ? DESTRUCTIVE : t.text,
+                          fontSize: 16,
+                          fontWeight: "600",
+                        }}
+                      >
+                        {item.label}
+                      </Text>
+                      {!!item.hint && (
+                        <Text
+                          numberOfLines={1}
+                          style={{ color: t.dim, fontSize: 12, marginTop: 1 }}
+                        >
+                          {item.hint}
+                        </Text>
+                      )}
+                    </View>
+                    <Text style={{ color: t.faint, fontSize: 18 }}>›</Text>
+                  </Pressable>
+                ))}
             </ScrollView>
           </Animated.View>
         </Animated.View>
       </Modal>
 
-      <Modal visible={!!prompt} transparent animationType="fade" onRequestClose={() => setPrompt(null)}>
+      <Modal
+        visible={!!prompt}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPrompt(null)}
+      >
         <View style={styles.scrimCenter}>
-          <View style={[styles.dialog, {backgroundColor: t.card}]}>
-            <Text style={[styles.sheetTitle, {color: t.text}]}>{prompt && prompt.title}</Text>
+          <View style={[styles.dialog, { backgroundColor: t.card }]}>
+            <Text style={[styles.sheetTitle, { color: t.text }]}>
+              {prompt && prompt.title}
+            </Text>
             <TextInput
-              defaultValue={prompt ? prompt.value : ''} autoFocus
-              onChangeText={v => { if (prompt) { prompt.value = v; } }}
-              placeholder="Playlist name" placeholderTextColor={t.dim}
-              style={[styles.promptInput, {color: t.text, borderColor: t.line}]} />
-            <View style={{flexDirection: 'row', justifyContent: 'flex-end', gap: 18, marginTop: 16}}>
-              <Pressable onPress={() => setPrompt(null)}><Text style={{color: t.dim, fontWeight: '700'}}>CANCEL</Text></Pressable>
-              <Pressable onPress={() => { const p = prompt; setPrompt(null); if (p) { p.onSubmit(p.value || ''); } }}>
-                <Text style={{color: t.primary, fontWeight: '700'}}>SAVE</Text>
+              defaultValue={prompt ? prompt.value : ""}
+              autoFocus
+              onChangeText={(v) => {
+                if (prompt) {
+                  prompt.value = v;
+                }
+              }}
+              placeholder="Playlist name"
+              placeholderTextColor={t.dim}
+              style={[
+                styles.promptInput,
+                { color: t.text, borderColor: t.line },
+              ]}
+            />
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "flex-end",
+                gap: 18,
+                marginTop: 16,
+              }}
+            >
+              <Pressable onPress={() => setPrompt(null)}>
+                <Text style={{ color: t.dim, fontWeight: "700" }}>CANCEL</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  const p = prompt;
+                  setPrompt(null);
+                  if (p) {
+                    p.onSubmit(p.value || "");
+                  }
+                }}
+              >
+                <Text style={{ color: t.primary, fontWeight: "700" }}>
+                  SAVE
+                </Text>
               </Pressable>
             </View>
           </View>
         </View>
       </Modal>
 
-      <Modal visible={!!details} transparent animationType="fade" onRequestClose={() => setDetails(null)}>
+      <Modal
+        visible={!!details}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDetails(null)}
+      >
         <Pressable style={styles.scrimCenter} onPress={() => setDetails(null)}>
-          <View style={[styles.dialog, {backgroundColor: t.card}]}>
+          <View style={[styles.dialog, { backgroundColor: t.card }]}>
             {details && (
               <>
-                <Text style={[styles.sheetTitle, {color: t.text}]}>{details.title}</Text>
-                <Text style={{color: t.dim, lineHeight: 23}}>
-                  Artist: {details.artist}{'\n'}Album: {details.album}{'\n'}
-                  Format: {extOf(details)}{isLossless(details) ? ' (lossless)' : ''}{'\n'}
-                  Duration: {fmt(details.duration)}{'\n'}Size: {fmtSize(details.size)}
-                  {details.year ? `\nYear: ${details.year}` : ''}
-                  {details.path ? `\nPath: ${details.path}` : ''}
+                <Text style={[styles.sheetTitle, { color: t.text }]}>
+                  {details.title}
+                </Text>
+                <Text style={{ color: t.dim, lineHeight: 23 }}>
+                  Artist: {details.artist}
+                  {"\n"}Album: {details.album}
+                  {"\n"}
+                  Format: {extOf(details)}
+                  {isLossless(details) ? " (lossless)" : ""}
+                  {"\n"}
+                  Duration: {fmt(details.duration)}
+                  {"\n"}Size: {fmtSize(details.size)}
+                  {details.year ? `\nYear: ${details.year}` : ""}
+                  {details.path ? `\nPath: ${details.path}` : ""}
                 </Text>
               </>
             )}
@@ -1568,18 +3534,37 @@ export default function App() {
         </Pressable>
       </Modal>
 
-      <Modal visible={!!lyrics} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setLyrics(null)}>
-        <View style={[styles.screen, {backgroundColor: '#050607'}]}>
+      <Modal
+        visible={!!lyrics}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setLyrics(null)}
+      >
+        <View style={[styles.screen, { backgroundColor: "#050607" }]}>
           <View style={styles.header}>
-            <Pressable onPress={() => setLyrics(null)} style={styles.iconBtn}><Icon name="back" size={26} color="#fff" /></Pressable>
-            <View style={{flex: 1}}>
-              <Text numberOfLines={1} style={[styles.headerTitle, {color: '#fff'}]}>{lyrics && lyrics.track.title}</Text>
-              <Text style={{color: '#A8B0BD'}}>{lyrics && lyrics.track.artist}</Text>
+            <Pressable onPress={() => setLyrics(null)} style={styles.iconBtn}>
+              <Icon name="back" size={26} color="#fff" />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text
+                numberOfLines={1}
+                style={[styles.headerTitle, { color: "#fff" }]}
+              >
+                {lyrics && lyrics.track.title}
+              </Text>
+              <Text style={{ color: "#A8B0BD" }}>
+                {lyrics && lyrics.track.artist}
+              </Text>
             </View>
           </View>
-          <ScrollView contentContainerStyle={{padding: 22, paddingBottom: 60}}>
-            <Text style={{color: '#FAFAFA', fontSize: 19, lineHeight: 30}}>
-              {lyrics && lyrics.text ? lyrics.text : 'No lyrics file found.\n\nPlace a .lrc or .txt file with the same name next to the song and Aurelia will show it here.'}
+          <ScrollView
+            contentContainerStyle={{ padding: 22, paddingBottom: 60 }}
+          >
+            <Text style={{ color: "#FAFAFA", fontSize: 19, lineHeight: 30 }}>
+              {lyrics && lyrics.text
+                ? lyrics.text
+                : "No lyrics file found.\n\nPlace a .lrc or .txt file with the same name next to the song and Aurelia will show it here."}
             </Text>
           </ScrollView>
         </View>
@@ -1588,119 +3573,476 @@ export default function App() {
   );
 }
 
-
 // Reusable frosted-glass button: one component for every circular glass
 // control in the player (top bar, meta, transport, play). Press feedback
 // is a native-driver spring scale, so taps feel fluid everywhere.
-const GlassButton = React.memo(({icon, iconSize = 24, iconColor = '#fff', style, onPress, children}) => {
-  const scale = useRef(new Animated.Value(1)).current;
-  const springTo = v => Animated.spring(scale, {toValue: v, useNativeDriver: true, tension: 180, friction: 12}).start();
-  return (
-    <Pressable onPress={onPress} onPressIn={() => springTo(0.92)} onPressOut={() => springTo(1)}>
-      <Animated.View style={[style, {transform: [{scale}]}]}>
-        {children || <Icon name={icon} size={iconSize} color={iconColor} />}
-      </Animated.View>
-    </Pressable>
-  );
-});
+const GlassButton = React.memo(
+  ({ icon, iconSize = 24, iconColor = "#fff", style, onPress, children }) => {
+    const scale = useRef(new Animated.Value(1)).current;
+    const springTo = (v) =>
+      Animated.spring(scale, {
+        toValue: v,
+        useNativeDriver: true,
+        tension: 180,
+        friction: 12,
+      }).start();
+    return (
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => springTo(0.92)}
+        onPressOut={() => springTo(1)}
+      >
+        <Animated.View style={[style, { transform: [{ scale }] }]}>
+          {children || <Icon name={icon} size={iconSize} color={iconColor} />}
+        </Animated.View>
+      </Pressable>
+    );
+  },
+);
 
-const BottomNav = ({active, color = '#FFFFFF', dim = '#B4B4B8', onSelect, style}) => (
+const BottomNav = ({
+  active,
+  color = "#FFFFFF",
+  dim = "#B4B4B8",
+  onSelect,
+  style,
+}) => (
   <View style={[styles.bottomNav, style]}>
     {NAV.map(([label, icon, accent]) => (
-      <Pressable key={label} accessibilityRole="tab" accessibilityState={{selected: active === label}} onPress={() => onSelect(label)} style={styles.navItem}>
+      <Pressable
+        key={label}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active === label }}
+        onPress={() => onSelect(label)}
+        style={styles.navItem}
+      >
         <LineIcon name={icon} size={24} color={color} accent={accent} />
-        <Text style={[styles.navLabel, {color: active === label ? color : dim}]}>{label === 'Playlists' ? 'Playlist' : label}</Text>
+        <Text
+          style={[styles.navLabel, { color: active === label ? color : dim }]}
+        >
+          {label === "Playlists" ? "Playlist" : label}
+        </Text>
       </Pressable>
     ))}
   </View>
 );
 
 const styles = StyleSheet.create({
-  playerBody: {flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center'},
-  artistRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 8, paddingHorizontal: 8},
-  codecBadge: {minWidth: 32, height: 32, paddingHorizontal: 4, borderWidth: 1, borderColor: '#8A6F00', backgroundColor: '#161200', alignItems: 'center', justifyContent: 'center'},
-  codecText: {color: '#F2C200', fontSize: 9},
-  playerNav: {borderTopColor: '#2A2A2C', marginHorizontal: -12, paddingHorizontal: 0},
-  screen: {flex: 1},
-  header: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6, gap: 4},
-  headerTitle: {fontSize: 21, fontWeight: '800', flex: 1},
-  logo: {width: 38, height: 38, borderRadius: 12, backgroundColor: CORAL, alignItems: 'center', justifyContent: 'center', marginRight: 8},
-  wordmark: {fontSize: 17, fontWeight: '900', letterSpacing: 2},
-  iconBtn: {width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)'},
-  kicker: {fontSize: 11, fontWeight: '800', letterSpacing: 3, paddingHorizontal: 16, marginTop: 10},
-  masthead: {fontSize: 34, fontWeight: '800', letterSpacing: -0.5, paddingHorizontal: 16, marginTop: 2},
-  heroArt: {width: 68, height: 68, borderRadius: 16},
-  heroTitle: {fontSize: 19, fontWeight: '800', marginTop: 3},
-  codecBadge: {alignSelf: 'flex-start', marginTop: 7, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, fontSize: 10, fontWeight: '800', letterSpacing: 1, overflow: 'hidden'},
-  railHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 6, marginBottom: 10},
-  railTitle: {fontSize: 19, fontWeight: '800'},
-  rail: {paddingHorizontal: 16, paddingBottom: 14, gap: 14},
-  card: {width: 120},
-  cardArt: {width: 120, height: 120, borderRadius: 16, marginBottom: 9},
-  cardTitle: {fontSize: 13, fontWeight: '600'},
-  cardSub: {fontSize: 12, marginTop: 2},
-  mastSub: {fontSize: 12, fontWeight: '700', letterSpacing: 1.5, paddingHorizontal: 16, marginTop: 2, marginBottom: 8},
-  shuffleRow: {flexDirection: 'row', paddingHorizontal: 16, marginBottom: 12},
-  shufflePill: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999},
-  searchBar: {flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginBottom: 12, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1},
-  searchInput: {flex: 1, height: 46, fontSize: 16},
-  chipsScroll: {flexGrow: 0},
-  chips: {paddingHorizontal: 14, paddingBottom: 10, gap: 8},
-  chip: {height: 36, paddingHorizontal: 15, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)'},
-  chipBtn: {paddingHorizontal: 12, paddingVertical: 8},
-  listPad: {paddingHorizontal: 14, paddingBottom: 24},
-  row: {height: 62, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, borderRadius: 12, marginBottom: 2},
-  rowNum: {width: 28, fontWeight: '800', fontSize: 13},
-  thumb: {width: 46, height: 46, borderRadius: 10},
-  thumbFallback: {backgroundColor: CORAL, alignItems: 'center', justifyContent: 'center'},
-  rowTitle: {fontSize: 15, fontWeight: '600'},
-  rowSub: {fontSize: 13, marginTop: 2},
-  rowDur: {fontSize: 13, fontVariant: ['tabular-nums']},
-  groupHead: {flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10},
-  groupTitle: {fontSize: 24, fontWeight: '900'},
-  coralBtn: {backgroundColor: CORAL, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 999, marginTop: 16},
-  coralBtnSmall: {backgroundColor: CORAL, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, flexDirection: 'row', alignItems: 'center'},
-  coralBtnText: {color: '#04120E', fontWeight: '800'},
-  empty: {alignItems: 'center', justifyContent: 'center', padding: 32},
-  emptyTitle: {fontSize: 20, fontWeight: '800', marginTop: 14, textAlign: 'center'},
-  emptySub: {marginTop: 6, textAlign: 'center', lineHeight: 20},
-  queueActions: {flexDirection: 'row', gap: 22, paddingHorizontal: 16, paddingBottom: 12, marginTop: -4},
-  undoBar: {flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 14, marginBottom: 8, padding: 14, borderRadius: 16},
-  mini: {height: 68, flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginBottom: 8, paddingHorizontal: 10, borderRadius: 22, borderWidth: 1, overflow: 'hidden'},
-  miniGlassHighlight: {position: 'absolute', top: 0, left: 14, right: 14, height: 1, backgroundColor: 'rgba(255,255,255,0.22)'},
-  miniCtrl: {width: 40, height: 44, alignItems: 'center', justifyContent: 'center'},
-  miniProgress: {position: 'absolute', bottom: 0, left: 0, height: 3, backgroundColor: CORAL},
-  miniArt: {width: 44, height: 44, borderRadius: 10},
-  miniPlay: {width: 50, height: 50, borderRadius: 25, backgroundColor: CORAL, alignItems: 'center', justifyContent: 'center'},
-  bottomNav: {height: 68, flexDirection: 'row', borderTopWidth: 1, paddingHorizontal: 8},
-  navItem: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3},
-  navLabel: {fontSize: 11},
-  player: {flex: 1, paddingHorizontal: 24, paddingTop: 48, paddingBottom: 16, overflow: 'hidden'},
-  glassBtn: {width: 48, height: 48, alignItems: 'center', justifyContent: 'center'},
-  playerTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -10},
-  transportBtn: {width: 52, height: 52, alignItems: 'center', justifyContent: 'center'},
-  vizOverlay: {position: 'absolute', bottom: 10, left: 0, right: 0, alignItems: 'center'},
-  playerTitle: {color: '#FFFFFF', fontSize: 34, fontWeight: '300', lineHeight: 42, textAlign: 'center', marginTop: 18, alignSelf: 'stretch'},
-  playerArtist: {color: '#9A9A9E', fontSize: 12, letterSpacing: 4, flexShrink: 1},
-  timeRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', marginTop: 20, paddingHorizontal: 12},
-  timeText: {color: '#FFFFFF', fontSize: 13, minWidth: 38, fontVariant: ['tabular-nums']},
-  transport: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28},
-  playBlock: {width: 72, height: 72, borderRadius: 36, borderWidth: 1.5, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center'},
-  repeatOne: {position: 'absolute', top: 2, right: 4, color: BAUHAUS_RED, fontSize: 11, fontWeight: '900'},
-  section: {fontSize: 12, fontWeight: '900', letterSpacing: 2, marginTop: 22, marginBottom: 8},
-  settingRow: {flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1},
-  statGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
-  statCard: {width: '47%', padding: 16, borderRadius: 16},
-  statValue: {fontSize: 28, fontWeight: '900'},
-  scrim: {flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end'},
-  scrimCenter: {flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24},
-  sheet: {borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 22, maxHeight: '82%'},
-  sheetHandle: {alignSelf: 'center', width: 42, height: 5, borderRadius: 3, opacity: 0.45, marginBottom: 14},
-  sheetHead: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14},
-  sheetArt: {width: 52, height: 52, borderRadius: 14},
-  sheetItemIcon: {width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center'},
-  sheetTitle: {fontSize: 18, fontWeight: '800', lineHeight: 23},
-  sheetItem: {flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 58, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 16},
-  dialog: {borderRadius: 20, padding: 20},
-  promptInput: {borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, height: 48, fontSize: 16},
+  playerBody: {
+    flex: 1,
+    minHeight: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  artistRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 8,
+    paddingHorizontal: 8,
+  },
+  codecBadge: {
+    minWidth: 32,
+    height: 32,
+    paddingHorizontal: 4,
+    borderWidth: 1,
+    borderColor: "#8A6F00",
+    backgroundColor: "#161200",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  codecText: { color: "#F2C200", fontSize: 9 },
+  playerNav: {
+    borderTopColor: "#2A2A2C",
+    marginHorizontal: -12,
+    paddingHorizontal: 0,
+  },
+  screen: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 6,
+    gap: 4,
+  },
+  headerTitle: { fontSize: 21, fontWeight: "800", flex: 1 },
+  logo: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: CORAL,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 8,
+  },
+  wordmark: { fontSize: 17, fontWeight: "900", letterSpacing: 2 },
+  iconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  kicker: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 3,
+    paddingHorizontal: 16,
+    marginTop: 10,
+  },
+  masthead: {
+    fontSize: 34,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+    paddingHorizontal: 16,
+    marginTop: 2,
+  },
+  heroArt: { width: 68, height: 68, borderRadius: 16 },
+  heroTitle: { fontSize: 19, fontWeight: "800", marginTop: 3 },
+  codecBadge: {
+    alignSelf: "flex-start",
+    marginTop: 7,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    overflow: "hidden",
+  },
+  railHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    marginTop: 6,
+    marginBottom: 10,
+  },
+  railTitle: { fontSize: 19, fontWeight: "800" },
+  rail: { paddingHorizontal: 16, paddingBottom: 14, gap: 14 },
+  card: { width: 120 },
+  cardArt: { width: 120, height: 120, borderRadius: 16, marginBottom: 9 },
+  cardTitle: { fontSize: 13, fontWeight: "600" },
+  cardSub: { fontSize: 12, marginTop: 2 },
+  mastSub: {
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 1.5,
+    paddingHorizontal: 16,
+    marginTop: 2,
+    marginBottom: 8,
+  },
+  shuffleRow: { flexDirection: "row", paddingHorizontal: 16, marginBottom: 12 },
+  shufflePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  searchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 14,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  searchInput: { flex: 1, height: 46, fontSize: 16 },
+  chipsScroll: { flexGrow: 0 },
+  chips: { paddingHorizontal: 14, paddingBottom: 10, gap: 8 },
+  chip: {
+    height: 36,
+    paddingHorizontal: 15,
+    justifyContent: "center",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  chipBtn: { paddingHorizontal: 12, paddingVertical: 8 },
+  listPad: { paddingHorizontal: 14, paddingBottom: 24 },
+  row: {
+    height: 62,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    marginBottom: 2,
+  },
+  rowNum: { width: 28, fontWeight: "800", fontSize: 13 },
+  thumb: { width: 46, height: 46, borderRadius: 10 },
+  thumbFallback: {
+    backgroundColor: CORAL,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowTitle: { fontSize: 15, fontWeight: "600" },
+  rowSub: { fontSize: 13, marginTop: 2 },
+  rowDur: { fontSize: 13, fontVariant: ["tabular-nums"] },
+  groupHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  groupTitle: { fontSize: 24, fontWeight: "900" },
+  coralBtn: {
+    backgroundColor: CORAL,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 999,
+    marginTop: 16,
+  },
+  coralBtnSmall: {
+    backgroundColor: CORAL,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  coralBtnText: { color: "#04120E", fontWeight: "800" },
+  empty: { alignItems: "center", justifyContent: "center", padding: 32 },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    marginTop: 14,
+    textAlign: "center",
+  },
+  emptySub: { marginTop: 6, textAlign: "center", lineHeight: 20 },
+  queueActions: {
+    flexDirection: "row",
+    gap: 22,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    marginTop: -4,
+  },
+  undoBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    marginHorizontal: 14,
+    marginBottom: 8,
+    padding: 14,
+    borderRadius: 16,
+  },
+  mini: {
+    height: 68,
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 12,
+    marginBottom: 8,
+    paddingHorizontal: 10,
+    borderRadius: 22,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  miniGlassHighlight: {
+    position: "absolute",
+    top: 0,
+    left: 14,
+    right: 14,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.22)",
+  },
+  miniCtrl: {
+    width: 40,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  miniProgress: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    height: 3,
+    backgroundColor: CORAL,
+  },
+  miniArt: { width: 44, height: 44, borderRadius: 10 },
+  miniPlay: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: CORAL,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bottomNav: {
+    height: 68,
+    flexDirection: "row",
+    borderTopWidth: 1,
+    paddingHorizontal: 8,
+  },
+  navItem: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3 },
+  navLabel: { fontSize: 11 },
+  player: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 48,
+    paddingBottom: 16,
+    overflow: "hidden",
+  },
+  glassBtn: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  playerTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginHorizontal: -10,
+  },
+  transportBtn: {
+    width: 52,
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  vizOverlay: {
+    position: "absolute",
+    bottom: 10,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+  },
+  playerTitle: {
+    color: "#FFFFFF",
+    fontSize: 34,
+    fontWeight: "300",
+    lineHeight: 42,
+    textAlign: "center",
+    marginTop: 18,
+    alignSelf: "stretch",
+  },
+  playerArtist: {
+    color: "#9A9A9E",
+    fontSize: 12,
+    letterSpacing: 4,
+    flexShrink: 1,
+  },
+  timeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    alignSelf: "stretch",
+    marginTop: 20,
+    paddingHorizontal: 12,
+  },
+  timeText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    minWidth: 38,
+    fontVariant: ["tabular-nums"],
+  },
+  transport: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 28,
+  },
+  playBlock: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  repeatOne: {
+    position: "absolute",
+    top: 2,
+    right: 4,
+    color: BAUHAUS_RED,
+    fontSize: 11,
+    fontWeight: "900",
+  },
+  section: {
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 2,
+    marginTop: 22,
+    marginBottom: 8,
+  },
+  settingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  statGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  statCard: { width: "47%", padding: 16, borderRadius: 16 },
+  statValue: { fontSize: 28, fontWeight: "900" },
+  scrim: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "flex-end",
+  },
+  scrimCenter: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    padding: 24,
+  },
+  sheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 22,
+    maxHeight: "82%",
+  },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 42,
+    height: 5,
+    borderRadius: 3,
+    opacity: 0.45,
+    marginBottom: 14,
+  },
+  sheetHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingBottom: 14,
+  },
+  sheetArt: { width: 52, height: 52, borderRadius: 14 },
+  sheetItemIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sheetTitle: { fontSize: 18, fontWeight: "800", lineHeight: 23 },
+  sheetItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 13,
+    minHeight: 58,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 16,
+  },
+  dialog: { borderRadius: 20, padding: 20 },
+  promptInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 48,
+    fontSize: 16,
+  },
 });

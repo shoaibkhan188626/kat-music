@@ -1,0 +1,77 @@
+diff --git a/app.json b/app.json
+--- a/app.json
++++ b/app.json
+@@ -3,1 +3,1 @@
+-  "displayName": "Kat Music"
++  "displayName": "Aurelia"
+diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
+--- a/android/app/src/main/res/values/strings.xml
++++ b/android/app/src/main/res/values/strings.xml
+@@ -2,1 +2,1 @@
+-    <string name="app_name">Kat Music</string>
++    <string name="app_name">Aurelia</string>
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -51,1 +51,1 @@
+-        android:label="Kat Music">
++        android:label="@string/app_name">
+diff --git a/android/app/src/main/res/layout/widget_kat_music.xml b/android/app/src/main/res/layout/widget_kat_music.xml
+--- a/android/app/src/main/res/layout/widget_kat_music.xml
++++ b/android/app/src/main/res/layout/widget_kat_music.xml
+@@ -28,1 +28,1 @@
+-            android:text="Kat Music"
++            android:text="@string/app_name"
+diff --git a/android/app/src/main/java/com/katmusicrn/KatWidgetProvider.kt b/android/app/src/main/java/com/katmusicrn/KatWidgetProvider.kt
+--- a/android/app/src/main/java/com/katmusicrn/KatWidgetProvider.kt
++++ b/android/app/src/main/java/com/katmusicrn/KatWidgetProvider.kt
+@@ -57,1 +57,1 @@
+-                prefs.getString("title", "Kat Music") ?: "Kat Music")
++                prefs.getString("title", "Aurelia") ?: "Aurelia")
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -93,1 +93,8 @@
+-    buildTypes {
++    applicationVariants.all { variant ->
++        if (variant.buildType.name == "release") {
++            variant.outputs.all {
++                outputFileName = "Aurelia-${variant.versionName}.apk"
++            }
++        }
++    }
++    buildTypes {
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,1 +1,1 @@
+-# Kat Music — React Native Edition (v15.8.0)
++# Aurelia — React Native Edition (v15.8.0)
+diff --git a/App.js b/App.js
+--- a/App.js
++++ b/App.js
+@@ -334,1 +334,1 @@
+-        current ? current.title : 'Kat Music',
++        current ? current.title : 'Aurelia',
+@@ -456,2 +456,2 @@
+-        title: 'Kat Music library access',
+-        message: 'Kat Music needs access to your audio files to build your offline library.',
++        title: 'Aurelia library access',
++        message: 'Aurelia needs access to your audio files to build your offline library.',
+@@ -943,1 +943,1 @@
+-                  <Pressable onPress={() => exportM3U('Kat Music Queue', qTracks)} style={styles.chipBtn}><Text style={{color: t.text}}>Export M3U</Text></Pressable>
++                  <Pressable onPress={() => exportM3U('Aurelia Queue', qTracks)} style={styles.chipBtn}><Text style={{color: t.text}}>Export M3U</Text></Pressable>
+@@ -1253,2 +1253,2 @@
+-              toast(ok ? 'Widget pin requested' : 'Long-press home screen → Widgets → Kat Music');
+-            } catch (e) { toast('Long-press home screen → Widgets → Kat Music'); }
++              toast(ok ? 'Widget pin requested' : 'Long-press home screen → Widgets → Aurelia');
++            } catch (e) { toast('Long-press home screen → Widgets → Aurelia'); }
+@@ -1287,1 +1287,1 @@
+-            Kat Music v{VERSION} — React Native edition. Fully offline: your library, playlists,
++            Aurelia v{VERSION} — React Native edition. Fully offline: your library, playlists,
+@@ -1466,1 +1466,1 @@
+-            ? <ScrollView contentContainerStyle={styles.listPad}>{pageHeader}<Empty title="Library access needed" sub="Allow audio access so Kat Music can find your songs." actionLabel="Allow access" onAction={scan} /></ScrollView>
++            ? <ScrollView contentContainerStyle={styles.listPad}>{pageHeader}<Empty title="Library access needed" sub="Allow audio access so Aurelia can find your songs." actionLabel="Allow access" onAction={scan} /></ScrollView>
+@@ -1582,1 +1582,1 @@
+-              {lyrics && lyrics.text ? lyrics.text : 'No lyrics file found.\n\nPlace a .lrc or .txt file with the same name next to the song and Kat Music will show it here.'}
++              {lyrics && lyrics.text ? lyrics.text : 'No lyrics file found.\n\nPlace a .lrc or .txt file with the same name next to the song and Aurelia will show it here.'}

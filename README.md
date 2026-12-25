@@ -1,4 +1,4 @@
-# Kat Music — React Native Edition (v15.8.0)
+# Aurelia — React Native Edition (v15.8.0)
 
 Offline Android music player rebuilt in React Native (0.74, JavaScript, Hermes),
 package `com.kat.music.rn` — installs alongside the native Kat Music.
