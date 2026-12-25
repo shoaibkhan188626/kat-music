@@ -64,7 +64,7 @@ class KatLibraryModule(reactContext: ReactApplicationContext) :
             map.putString("album", cursor.getString(albumCol) ?: "Unknown album")
             map.putDouble("duration", cursor.getLong(durCol) / 1000.0)
             map.putString("url", uri.toString())
-            map.putString("artwork", artwork.toString())
+            if (albumId > 0) { map.putString("artwork", artwork.toString()) } else { map.putNull("artwork") }
             map.putString("path", cursor.getString(dataCol) ?: "")
             map.putDouble("size", cursor.getLong(sizeCol).toDouble())
             map.putDouble("dateAdded", cursor.getLong(addedCol).toDouble())

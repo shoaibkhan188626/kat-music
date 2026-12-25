@@ -7,7 +7,7 @@ import com.facebook.react.uimanager.ViewManager
 
 class KatLibraryPackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-      listOf(KatLibraryModule(reactContext))
+      listOf(KatLibraryModule(reactContext), KatVisualizerModule(reactContext), KatExtrasModule(reactContext))
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
       emptyList()

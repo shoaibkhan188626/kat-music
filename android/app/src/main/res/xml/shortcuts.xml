@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shuffle"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_shuffle"
+        android:shortcutLongLabel="@string/shortcut_shuffle">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.kat.music.rn"
+            android:targetClass="com.katmusicrn.MainActivity">
+            <extra android:name="kat_action" android:value="shuffle" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="favourites"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_favourites"
+        android:shortcutLongLabel="@string/shortcut_favourites">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.kat.music.rn"
+            android:targetClass="com.katmusicrn.MainActivity">
+            <extra android:name="kat_action" android:value="favourites" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

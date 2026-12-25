@@ -1,4 +1,4 @@
-# Kat Music — React Native Edition (v15.1.0)
+# Kat Music — React Native Edition (v15.8.0)
 
 Offline Android music player rebuilt in React Native (0.74, JavaScript, Hermes),
 package `com.kat.music.rn` — installs alongside the native Kat Music.
@@ -59,3 +59,38 @@ APK: `android/app/build/outputs/apk/release/app-release.apk` (arm64-v8a)
   neighbour artwork prefetched for instant skip
 - Player drags with the finger (down to close, sideways to skip, spring back)
 - Bottom sheet: spring in, drag-down to dismiss, animated scrim
+
+
+## v15.2.0 — video-review fluidity pass
+- Volume/seek jitter root-caused: touch math used locationX, which jumps
+  when the finger crosses the moving thumb/fill. Sliders now use pageX
+  against a measured track origin, pointerEvents="none" children, and
+  Animated.Value-driven fill/thumb with zero re-renders while dragging
+- Visualizer bars are Animated.Values (no 30fps setState); backdrop no
+  longer drifts a full-screen blurred image endlessly (cheap glow pulse)
+- App no longer re-renders every second from useProgress; TrackRow is a
+  stable module-level memoized component, so rows/artwork never remount
+- Player opens/closes with its own native-driver slide over a transparent
+  modal + scrim — no white modal-window flash; swipe-down velocity close
+- ArtworkImage fallback everywhere: missing album art (e.g. Downloads in
+  Recently added) shows the album placeholder instead of blank black cards;
+  native scan returns null artwork when albumId is 0
+- FlatList batching/window tuning; header collapse is a 200ms timing
+
+## v15.4.0
+- Volume bar removed from the player (Shoaib's call); system volume keys handle it
+
+## v15.8.0 — Bauhaus player screen
+Now Playing redesigned to Shoaib's approved Bauhaus concept (Nomos/Junghans
+watch-dial): true-black background, circular album artwork inside a
+reusable `BauhausProgressRing` (`src/components/BauhausProgressRing.js`) —
+60 white tick marks, thin Bauhaus-red (#E2001A) progress arc wrapping the
+artwork, red dot at the progress point, seek by dragging/tapping the ring.
+Centred geometric-sans title, spaced-uppercase artist, elapsed/total time
+under the dial, flat geometric transport (play/pause in a thin white circle
+outline), settings gear top right, back top left, red-dot/yellow-square/
+white-line motif. No volume bar. Kept: previous-button 10s rule, swipe
+down to close, swipe left/right to skip (ring touches excluded from the
+swipe capture), double-tap artwork favourite, real FFT visualizer under
+the dial, shuffle/repeat, lyrics/sleep/speed/A-B/share actions, cast and
+queue. Rest of the app (Aurelia Home/Library/mini-player) untouched.
