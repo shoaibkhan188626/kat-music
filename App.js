@@ -501,6 +501,13 @@ export default function App() {
   const [sort, setSort] = useState("title");
   const [sortAsc, setSortAsc] = useState(true);
   const [playerOpen, setPlayerOpen] = useState(false);
+  const [playerQueueOpen, setPlayerQueueOpen] = useState(false);
+
+  useEffect(() => {
+    if (!playerOpen) {
+      setPlayerQueueOpen(false);
+    }
+  }, [playerOpen]);
   const playerDragY = useRef(new Animated.Value(0)).current;
   const playerDragX = useRef(new Animated.Value(0)).current;
   const playerAxisRef = useRef(null);
@@ -3310,7 +3317,7 @@ export default function App() {
       // start on the Bauhaus seek ring's annulus are excluded so ring
       // scrubbing belongs to the ring, not to swipe-to-skip/close.
       onMoveShouldSetPanResponderCapture: (e, g) => {
-        if (Math.abs(g.dx) <= 12 && g.dy <= 12) {
+        if (Math.abs(g.dx) <= 12 && Math.abs(g.dy) <= 12) {
           return false;
         }
         const z = seekZoneRef.current;
@@ -3334,7 +3341,7 @@ export default function App() {
         // stays that way — no flipping between sheet-drag and song-slide
         // mid-gesture (the slide-down glitch).
         if (!playerAxisRef.current) {
-          if (g.dy > 12 && g.dy >= Math.abs(g.dx)) {
+          if (Math.abs(g.dy) > 12 && Math.abs(g.dy) >= Math.abs(g.dx)) {
             playerAxisRef.current = "y";
           } else if (Math.abs(g.dx) > 12) {
             playerAxisRef.current = "x";
@@ -3359,6 +3366,17 @@ export default function App() {
       onPanResponderRelease: (e, g) => {
         const axis = playerAxisRef.current;
         playerAxisRef.current = null;
+        if (
+          axis === "y" &&
+          (g.dy < -80 || (g.dy < -24 && g.vy < -0.65))
+        ) {
+          dragYRef.current = 0;
+          playerDragY.setValue(0);
+          playerDragX.setValue(0);
+          setPlayerQueueOpen(true);
+          return;
+        }
+
         if (axis === "y" && (g.dy > 110 || g.vy > 0.8)) {
           closePlayer();
           return;
