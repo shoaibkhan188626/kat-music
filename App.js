@@ -100,6 +100,8 @@ import { ArtworkImage } from "./src/components/ArtworkComponents";
 import MiniProgress from "./src/components/MiniProgress";
 
 import TrackRow from "./src/components/TrackRow";
+import useStableEvent from "./src/hooks/useStableEvent";
+import { selectCollection } from "./src/features/library/collectionSelector";
 
 import BauhausPlayerDial from "./src/components/BauhausPlayerDial";
 
@@ -657,6 +659,11 @@ export default function App() {
     [allTracks],
   );
   const current = active ? byId[String(active.id)] || active : null;
+
+  const favouriteIds = useMemo(
+    () => new Set(favs),
+    [favs],
+  );
 
   const smartPlaylists = useMemo(
     () => buildSmartPlaylists({
@@ -1314,15 +1321,29 @@ export default function App() {
   // Observe the service-owned analytics repository.
   useEffect(() => {
     let cancelled = false;
+    let previousSnapshot = null;
 
     const applySnapshot = snapshot => {
       if (cancelled || !snapshot) return;
 
       listeningHistoryRef.current = snapshot.history;
 
-      setCounts(snapshot.counts);
-      setRecent(snapshot.recent);
-      setLastPlayedAt(snapshot.lastPlayedAt);
+      if (previousSnapshot?.counts !== snapshot.counts) {
+        setCounts(snapshot.counts);
+      }
+
+      if (previousSnapshot?.recent !== snapshot.recent) {
+        setRecent(snapshot.recent);
+      }
+
+      if (
+        previousSnapshot?.lastPlayedAt !==
+        snapshot.lastPlayedAt
+      ) {
+        setLastPlayedAt(snapshot.lastPlayedAt);
+      }
+
+      previousSnapshot = snapshot;
     };
 
     const unsubscribe =
@@ -1650,43 +1671,51 @@ export default function App() {
     return sortTracks(list, sort, sortAsc);
   }
 
-  const collection = useMemo(() => {
-    const now = Date.now();
-    switch (chip) {
-      case "Favourites":
-        return favs.map((id) => byId[id]).filter(Boolean);
-      case "Recent":
-        return recent.map((id) => byId[id]).filter(Boolean);
-      case "Most played":
-        return [...allTracks]
-          .filter((x) => counts[String(x.id)])
-          .sort(
-            (a, b) => (counts[String(b.id)] || 0) - (counts[String(a.id)] || 0),
-          );
-      case "Recently added":
-        return [...allTracks]
-          .sort((a, b) => (b.dateAdded || 0) - (a.dateAdded || 0))
-          .slice(0, 100);
-      case "Rediscover":
-        return allTracks.filter((x) => {
-          const id = String(x.id);
-          const last = lastPlayedAt[id];
-          return (
-            (favs.includes(id) || counts[id]) &&
-            (!last || now - last > 30 * 864e5)
-          );
-        });
-      case "Never played":
-        return allTracks.filter((x) => !counts[String(x.id)]);
-      case "Lossless":
-        return allTracks.filter(isLossless);
-      case "Long tracks":
-        return allTracks.filter((x) => x.duration > 360);
-      default:
-        return sortedTracks(allTracks);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chip, allTracks, favs, recent, counts, lastPlayedAt, sort, sortAsc]);
+  // Only invalidate collections for analytics data
+  // that can actually affect the selected collection.
+  const collectionFavourites =
+    chip === "Favourites" ? favs : null;
+
+  const collectionFavouriteIds =
+    chip === "Rediscover" ? favouriteIds : null;
+
+  const collectionRecent =
+    chip === "Recent" ? recent : null;
+
+  const collectionCounts =
+    ["Most played", "Never played", "Rediscover"].includes(chip)
+      ? counts
+      : null;
+
+  const collectionLastPlayed =
+    chip === "Rediscover" ? lastPlayedAt : null;
+
+  const collection = useMemo(() =>
+    selectCollection({
+      chip,
+      tracks: allTracks,
+      byId,
+      favourites: collectionFavourites,
+      favouriteIds: collectionFavouriteIds,
+      recent: collectionRecent,
+      counts: collectionCounts,
+      lastPlayedAt: collectionLastPlayed,
+      sort,
+      sortAsc,
+    }),
+    [
+      chip,
+      allTracks,
+      byId,
+      collectionFavourites,
+      collectionFavouriteIds,
+      collectionRecent,
+      collectionCounts,
+      collectionLastPlayed,
+      sort,
+      sortAsc,
+    ],
+  );
 
   const groups = useMemo(
     () => buildLibraryGroups(allTracks),
@@ -2583,16 +2612,25 @@ export default function App() {
     </View>
   );
 
+  const handleRowPlay = useStableEvent((list, track) =>
+    playTrackIn(list, track),
+  );
+
+  const handleRowMenu = useStableEvent((track, list) =>
+    trackMenu(track, list),
+  );
+
   const rowProps = (track, index, list, rightLabel) => ({
     track,
     index,
+    list,
     t,
     rightLabel,
     isCurrent: !!current && String(current.id) === String(track.id),
-    isFav: favs.includes(String(track.id)),
+    isFav: favouriteIds.has(String(track.id)),
     compact: settings.compact,
-    onPress: () => playTrackIn(list, track),
-    onMenu: () => trackMenu(track, list),
+    onPress: handleRowPlay,
+    onMenu: handleRowMenu,
   });
 
   const renderCollection = () => {

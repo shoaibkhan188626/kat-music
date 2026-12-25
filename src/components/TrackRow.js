@@ -15,6 +15,7 @@ const TrackRow = React.memo(
   ({
     track,
     index,
+    list,
     isCurrent,
     isFav,
     compact,
@@ -24,8 +25,8 @@ const TrackRow = React.memo(
     onMenu,
   }) => (
     <Pressable
-      onPress={onPress}
-      onLongPress={onMenu}
+      onPress={() => onPress(list, track)}
+      onLongPress={() => onMenu(track, list)}
       style={({ pressed }) => [
         styles.row,
         {
@@ -66,7 +67,7 @@ const TrackRow = React.memo(
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`More options for ${track.title}`}
-        onPress={onMenu}
+        onPress={() => onMenu(track, list)}
         style={({ pressed }) => [
           styles.menuButton,
           { opacity: pressed ? 0.5 : 1 },
