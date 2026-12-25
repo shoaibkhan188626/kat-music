@@ -1094,24 +1094,131 @@ export default function App() {
     } catch (e) {}
   }, []);
 
-  // track change bookkeeping + resume save
+  // Qualified listening statistics.
+  const listeningRef = useRef({
+    id: null,
+    position: null,
+    listened: 0,
+    counted: false,
+  });
+
   useEffect(() => {
     const sub = TrackPlayer.addEventListener(
       Event.PlaybackActiveTrackChanged,
-      async (e) => {
+      () => {
         refreshQueue();
         setAb({ a: null, b: null });
-        const tr = e.track;
-        if (tr && tr.id) {
-          const id = String(tr.id);
-          setCounts((c) => ({ ...c, [id]: (c[id] || 0) + 1 }));
-          setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 100));
-          setLastPlayedAt((m) => ({ ...m, [id]: Date.now() }));
-        }
+
+        listeningRef.current = {
+          id: null,
+          position: null,
+          listened: 0,
+          counted: false,
+        };
       },
     );
+
     return () => sub.remove();
   }, [refreshQueue]);
+
+  useEffect(() => {
+    if (!storageReady) {
+      return;
+    }
+
+    let busy = false;
+    let cancelled = false;
+
+    const timer = setInterval(async () => {
+      if (busy || cancelled) {
+        return;
+      }
+
+      busy = true;
+
+      try {
+        const session = listeningRef.current;
+        const track = await TrackPlayer.getActiveTrack();
+        const state = await TrackPlayer.getPlaybackState();
+        const progress = await TrackPlayer.getProgress();
+        const confirmed = await TrackPlayer.getActiveTrack();
+
+        if (
+          cancelled ||
+          session !== listeningRef.current ||
+          !track?.id ||
+          String(track.id) !== String(confirmed?.id)
+        ) {
+          return;
+        }
+
+        const id = String(track.id);
+        const position = Number(progress.position);
+
+        if (!Number.isFinite(position)) {
+          return;
+        }
+
+        if (session.id !== id) {
+          listeningRef.current = {
+            id,
+            position,
+            listened: 0,
+            counted: false,
+          };
+          return;
+        }
+
+        const delta =
+          session.position === null
+            ? 0
+            : position - session.position;
+
+        session.position = position;
+
+        if (state.state !== State.Playing) {
+          return;
+        }
+
+        if (delta > 0 && delta <= 3) {
+          session.listened += delta;
+        }
+
+        const duration = Number(progress.duration);
+        const threshold =
+          duration > 0
+            ? Math.min(30, duration * 0.5)
+            : 30;
+
+        if (!session.counted && session.listened >= threshold) {
+          session.counted = true;
+
+          setCounts((c) => ({
+            ...c,
+            [id]: (c[id] || 0) + 1,
+          }));
+
+          setRecent((r) =>
+            [id, ...r.filter((x) => x !== id)].slice(0, 100),
+          );
+
+          setLastPlayedAt((m) => ({
+            ...m,
+            [id]: Date.now(),
+          }));
+        }
+      } catch (error) {
+        // Playback may be temporarily unavailable.
+      } finally {
+        busy = false;
+      }
+    }, 1000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [storageReady]);
 
   useEffect(() => {
     const save = async () => {
