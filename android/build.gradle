@@ -19,3 +19,13 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+subprojects {
+    configurations.configureEach {
+        resolutionStrategy.dependencySubstitution {
+            substitute module(
+                'com.github.doublesymmetry:kotlinaudio'
+            ) using project(':aurelia-kotlin-audio')
+        }
+    }
+}

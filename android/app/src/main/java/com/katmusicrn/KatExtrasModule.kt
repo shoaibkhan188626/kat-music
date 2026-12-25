@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
+import com.doublesymmetry.kotlinaudio.players.PlaybackAudioSession
 import android.net.Uri
 import androidx.mediarouter.app.MediaRouteChooserDialog
 import androidx.mediarouter.media.MediaRouteSelector
@@ -212,8 +213,17 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
             }
         }
 
+    private val playbackSessionListener: (Int) -> Unit = { id ->
+        if (id > 0) {
+            AudioSessionRegistry.publish(id)
+        } else {
+            AudioSessionRegistry.clear()
+        }
+    }
+
     init {
         AudioSessionRegistry.addListener(sessionListener)
+        PlaybackAudioSession.subscribe(playbackSessionListener)
     }
 
     private fun releaseEffects() {
@@ -550,6 +560,7 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
     }
 
     override fun invalidate() {
+        PlaybackAudioSession.unsubscribe(playbackSessionListener)
         AudioSessionRegistry.removeListener(sessionListener)
 
         synchronized(eqLock) {
