@@ -34,7 +34,7 @@ const TrackRow = React.memo(
             : pressed
             ? t.card2
             : "transparent",
-          height: compact ? 54 : 62,
+          minHeight: compact ? 60 : 72,
         },
       ]}
     >
@@ -63,7 +63,15 @@ const TrackRow = React.memo(
       <Text style={[styles.rowDur, { color: t.dim }]}>
         {rightLabel || fmt(track.duration)}
       </Text>
-      <Pressable hitSlop={10} onPress={onMenu} style={{ padding: 4 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`More options for ${track.title}`}
+        onPress={onMenu}
+        style={({ pressed }) => [
+          styles.menuButton,
+          { opacity: pressed ? 0.5 : 1 },
+        ]}
+      >
         <Icon name="dots" size={20} color={t.dim} />
       </Pressable>
     </Pressable>
@@ -72,23 +80,30 @@ const TrackRow = React.memo(
 
 const styles = StyleSheet.create({
   row: {
-    height: 62,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 12,
-    marginBottom: 2,
+    marginBottom: 3,
+  },
+  menuButton: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
   },
   rowNum: {
-    width: 28,
-    fontWeight: "800",
-    fontSize: 13,
+    width: 24,
+    fontWeight: "500",
+    fontSize: 11,
+    fontVariant: ["tabular-nums"],
   },
   thumb: {
-    width: 46,
-    height: 46,
-    borderRadius: 10,
+    width: 48,
+    height: 48,
+    borderRadius: 8,
   },
   rowTitle: {
     fontSize: 15,
