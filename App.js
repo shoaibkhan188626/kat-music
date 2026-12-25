@@ -1,6 +1,11 @@
 import { STORAGE_KEYS } from "./src/storage/keys";
 
 import {
+  mergeLibraryTracks,
+  buildTrackIndex,
+} from "./src/features/library/libraryIndex";
+
+import {
   runPlaybackOperation,
   isPlaybackBusy,
 } from "./src/services/playbackCoordinator";
@@ -281,9 +286,13 @@ export default function App() {
     imported,
   };
 
-  const allTracks = useMemo(() => [...imported, ...tracks], [imported, tracks]);
+  const allTracks = useMemo(
+    () => mergeLibraryTracks(imported, tracks),
+    [imported, tracks],
+  );
+
   const byId = useMemo(
-    () => Object.fromEntries(allTracks.map((x) => [String(x.id), x])),
+    () => buildTrackIndex(allTracks),
     [allTracks],
   );
   const current = active ? byId[String(active.id)] || active : null;
