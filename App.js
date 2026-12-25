@@ -1249,11 +1249,20 @@ export default function App() {
     [query, allTracks, groups],
   );
 
+  const importBusyRef = useRef(false);
+
   const importFiles = async () => {
     if (!storageReadyRef.current) {
       toast("Saved library data is not ready");
       return;
     }
+
+    if (importBusyRef.current) {
+      toast("An audio import is already running");
+      return;
+    }
+
+    importBusyRef.current = true;
 
     try {
       const results = await DocumentPicker.pick({
@@ -1269,10 +1278,20 @@ export default function App() {
           .filter(Boolean),
       );
 
+      const usedIds = new Set(
+        stateRef.current.imported.map(track => String(track.id)),
+      );
+
+      const batchTimestamp = Date.now();
+      let sequence = 0;
       let duplicates = 0;
       let failed = 0;
 
       for (const file of results) {
+        if (!file || !file.uri) {
+          failed++;
+          continue;
+        }
         if (existing.has(file.uri)) {
           duplicates++;
           continue;
@@ -1283,9 +1302,21 @@ export default function App() {
           continue;
         }
 
-        const localPath = decodeURIComponent(
-          file.fileCopyUri.replace(/^file:\/\//, ""),
-        );
+        let localPath;
+
+        try {
+          if (!file.fileCopyUri.startsWith("file://")) {
+            throw new Error("Unsupported copied file URI");
+          }
+
+          localPath = decodeURIComponent(
+            file.fileCopyUri.replace(/^file:\/\//, ""),
+          );
+        } catch (error) {
+          console.warn("[Aurelia] Invalid imported file path", error);
+          failed++;
+          continue;
+        }
 
         const exists = await RNFS.exists(localPath).catch(() => false);
 
@@ -1296,8 +1327,16 @@ export default function App() {
 
         existing.add(file.uri);
 
+        let id;
+
+        do {
+          id = `import-${batchTimestamp}-${sequence++}`;
+        } while (usedIds.has(id));
+
+        usedIds.add(id);
+
         added.push({
-          id: `import-${Date.now()}-${added.length}`,
+          id,
           title: (file.name || "Imported track").replace(/\.[^.]+$/, ""),
           artist: "Imported",
           album: "Imported files",
@@ -1313,7 +1352,22 @@ export default function App() {
       }
 
       if (added.length) {
-        setImported((previous) => [...added, ...previous]);
+        setImported(previous => {
+          const previousUris = new Set(
+            previous.map(track => track.sourceUri).filter(Boolean),
+          );
+
+          const unique = added.filter(track => {
+            if (previousUris.has(track.sourceUri)) {
+              return false;
+            }
+
+            previousUris.add(track.sourceUri);
+            return true;
+          });
+
+          return [...unique, ...previous];
+        });
       }
 
       toast(
@@ -1325,6 +1379,8 @@ export default function App() {
         console.warn("[Aurelia] Import failed", error);
         toast("Unable to import audio files");
       }
+    } finally {
+      importBusyRef.current = false;
     }
   };
 
