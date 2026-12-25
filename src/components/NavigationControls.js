@@ -9,6 +9,7 @@ import {
 import Icon from "../icons";
 import LineIcon from "./LineIcons";
 import { NAV } from "../theme/tokens";
+import { alphaColor } from "../theme/colors";
 
 const GlassButton = React.memo(
   ({ icon, iconSize = 24, iconColor = "#fff", style, onPress, children }) => {
@@ -74,7 +75,7 @@ const BottomNav = React.memo(({
             style={[
               styles.navIcon,
               selected && {
-                backgroundColor: "rgba(216,185,120,0.10)",
+                backgroundColor: alphaColor(accentColor, 0.12),
               },
             ]}
           >

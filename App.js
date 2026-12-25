@@ -1,4 +1,6 @@
 import { STORAGE_KEYS } from "./src/storage/keys";
+import { createAccentTheme } from "./src/theme/colors";
+import AccentPicker from "./src/components/AccentPicker";
 import { decodeStoredEntries } from "./src/storage/validation";
 
 import {
@@ -104,7 +106,7 @@ const toast = (msg) => ToastAndroid.show(msg, ToastAndroid.SHORT);
 
 export default function App() {
   const [dark, setDark] = useState(true);
-  const t = dark ? THEMES.dark : THEMES.light;
+
   const [tracks, setTracks] = useState([]);
   const [imported, setImported] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -126,7 +128,17 @@ export default function App() {
     compact: false,
     speed: 1,
     eq: "flat",
+    accentColor: null,
   });
+
+  const t = useMemo(
+    () => createAccentTheme(
+      dark ? THEMES.dark : THEMES.light,
+      settings.accentColor,
+    ),
+    [dark, settings.accentColor],
+  );
+
   const [sort, setSort] = useState("title");
   const [sortAsc, setSortAsc] = useState(true);
   const [playerOpen, setPlayerOpen] = useState(false);
@@ -2783,6 +2795,7 @@ export default function App() {
               ]}
             >
               <BauhausPlayerDial
+                accentColor={settings.accentColor || undefined}
                 trackId={current.id}
                 playing={playing}
                 waveform={settings.visualizer !== "off"}
@@ -3001,6 +3014,17 @@ export default function App() {
             value={dark}
             onChange={setDark}
           />
+          <AccentPicker
+            value={settings.accentColor}
+            theme={t}
+            onChange={accentColor =>
+              setSettings(previous => ({
+                ...previous,
+                accentColor,
+              }))
+            }
+          />
+
           <SettingRow
             label="Compact rows"
             value={settings.compact}
@@ -3417,7 +3441,7 @@ export default function App() {
                 styles.chip,
                 {
                   backgroundColor:
-                    chip === c ? "rgba(216,185,120,0.14)" : t.chip,
+                    chip === c ? t.accentSoft : t.chip,
                   borderColor: chip === c ? t.primary : t.line,
                 },
               ]}
@@ -3801,7 +3825,7 @@ export default function App() {
                         {
                           backgroundColor: item.danger
                             ? "rgba(239,68,68,0.12)"
-                            : "rgba(216,185,120,0.10)",
+                            : t.accentSoft,
                           borderColor: t.line,
                         },
                       ]}

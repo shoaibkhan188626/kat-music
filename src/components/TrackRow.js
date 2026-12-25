@@ -30,7 +30,7 @@ const TrackRow = React.memo(
         styles.row,
         {
           backgroundColor: isCurrent
-            ? "rgba(216,185,120,0.10)"
+            ? t.accentSoft
             : pressed
             ? t.card2
             : "transparent",

@@ -32,6 +32,7 @@ import {
 const BauhausPlayerDial = React.memo(
   ({
     trackId,
+    accentColor = BAUHAUS_RED,
     playing,
     waveform,
     durationFallback,
@@ -173,7 +174,7 @@ const BauhausPlayerDial = React.memo(
         <BauhausProgressRing
           size={DIAL_SIZE}
           ratio={ratio}
-          accent={BAUHAUS_RED}
+          accent={accentColor}
           onSeek={onSeek}
           onZone={onZone}
         >
