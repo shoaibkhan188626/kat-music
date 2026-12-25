@@ -9,6 +9,19 @@ import SoundStudio from "./src/components/SoundStudio";
 import PlaylistManager from "./src/components/PlaylistManager";
 
 import {
+  buildSmartPlaylists,
+} from "./src/features/playlists/smartPlaylists";
+
+import {
+  MAX_PLAYLIST_FILE_BYTES,
+  safePlaylistFilename,
+  exportM3U8,
+  parseM3U,
+  matchPlaylistEntries,
+  availablePlaylistName,
+} from "./src/features/playlists/playlistExchange";
+
+import {
   migratePlaylists,
   validatePlaylistName,
   createPlaylistRecord,
@@ -176,6 +189,7 @@ export default function App() {
   const [favs, setFavs] = useState([]);
   const [playlists, setPlaylists] = useState([]);
   const [managedPlaylistId, setManagedPlaylistId] = useState(null);
+  const playlistImportBusyRef = useRef(false);
 
   const managedPlaylist = playlists.find(
     item => item.id === managedPlaylistId,
@@ -628,6 +642,17 @@ export default function App() {
     [allTracks],
   );
   const current = active ? byId[String(active.id)] || active : null;
+
+  const smartPlaylists = useMemo(
+    () => buildSmartPlaylists({
+      tracks: allTracks,
+      favourites: favs,
+      counts,
+      recent,
+      lastPlayedAt,
+    }),
+    [allTracks, favs, counts, recent, lastPlayedAt],
+  );
 
   // Restore the preferred preset when playback becomes active.
   useEffect(() => {
@@ -1996,25 +2021,162 @@ export default function App() {
   };
 
   const exportM3U = async (name, list) => {
-    const body =
-      "#EXTM3U\n" +
-      list
-        .map(
-          (x) =>
-            `#EXTINF:${Math.round(x.duration || 0)},${x.artist} - ${x.title}\n${
-              x.path || x.url
-            }`,
-        )
-        .join("\n");
+    const result = exportM3U8(name, list);
+
+    if (!result.exported) {
+      toast("No exportable local tracks");
+      return;
+    }
+
+    const filename = safePlaylistFilename(name);
+
     try {
-      const path = `${RNFS.DownloadDirectoryPath}/${name.replace(
-        /[^\w\- ]/g,
-        "",
-      )}.m3u`;
-      await RNFS.writeFile(path, body, "utf8");
-      toast(`Saved to Downloads/${name}.m3u`);
-    } catch (e) {
-      Share.share({ title: name, message: body }).catch(() => {});
+      const base = RNFS.DownloadDirectoryPath;
+      let path = `${base}/${filename}`;
+      let suffix = 2;
+
+      while (await RNFS.exists(path)) {
+        path = `${base}/${filename.replace(
+          /\.m3u8$/,
+          ` (${suffix++}).m3u8`,
+        )}`;
+      }
+
+      await RNFS.writeFile(path, result.body, "utf8");
+
+      toast(
+        `Exported ${result.exported} songs` +
+        (result.skipped ? `, ${result.skipped} skipped` : ""),
+      );
+    } catch (error) {
+      console.warn("[Aurelia] Playlist export failed", error);
+
+      try {
+        await Share.share({
+          title: filename,
+          message: result.body,
+        });
+      } catch (shareError) {
+        toast("Playlist export failed");
+      }
+    }
+  };
+
+  const importPlaylist = async () => {
+    if (
+      !storageReadyRef.current ||
+      playlistImportBusyRef.current
+    ) return;
+
+    playlistImportBusyRef.current = true;
+
+    let copiedPath = null;
+
+    try {
+      const files = await DocumentPicker.pick({
+        type: [DocumentPicker.types.allFiles],
+        allowMultiSelection: false,
+        copyTo: "cachesDirectory",
+      });
+
+      const file = files[0];
+
+      if (!file) return;
+
+      if (!file.fileCopyUri?.startsWith("file://")) {
+        throw new Error("Unable to access playlist file");
+      }
+
+      copiedPath = decodeURIComponent(
+        file.fileCopyUri.replace(/^file:\/\//, ""),
+      );
+
+      if (!/\.m3u8?$/i.test(file.name || "")) {
+        throw new Error("Select an M3U or M3U8 playlist");
+      }
+
+      const stat = await RNFS.stat(copiedPath);
+      const size = Number(stat.size);
+
+      if (
+        !Number.isFinite(size) ||
+        size < 0 ||
+        size > MAX_PLAYLIST_FILE_BYTES
+      ) {
+        throw new Error("Playlist file is too large");
+      }
+
+      const raw = await RNFS.readFile(copiedPath, "utf8");
+      const parsed = parseM3U(raw);
+
+      const matched = matchPlaylistEntries(
+        parsed.entries,
+        allTracks,
+      );
+
+      if (!matched.ids.length) {
+        toast("No matching local songs found");
+        return;
+      }
+
+      const requestedName =
+        parsed.name ||
+        file.name.replace(/\.m3u8?$/i, "");
+
+      const now = Date.now();
+
+      const name = availablePlaylistName(
+        requestedName,
+        stateRef.current.playlists,
+      );
+
+      const record = createPlaylistRecord(
+        stateRef.current.playlists,
+        name,
+        matched.ids,
+        now,
+      );
+
+      if (!storageReadyRef.current) return;
+
+      setPlaylists(previous => {
+        const finalName = availablePlaylistName(
+          record.name,
+          previous,
+        );
+
+        if (previous.some(item => item.id === record.id)) {
+          return previous;
+        }
+
+        return [
+          { ...record, name: finalName },
+          ...previous,
+        ];
+      });
+
+      const skipped =
+        matched.missing.length +
+        matched.ambiguous.length +
+        matched.unsupported.length +
+        matched.duplicates;
+
+      toast(
+        `Imported ${matched.ids.length} songs` +
+        (skipped ? `, ${skipped} skipped` : ""),
+      );
+    } catch (error) {
+      if (!DocumentPicker.isCancel(error)) {
+        console.warn("[Aurelia] Playlist import failed", error);
+
+        toast(error?.message || "Playlist import failed");
+      }
+    } finally {
+      if (copiedPath) {
+        await RNFS.unlink(copiedPath).catch(() => {});
+      }
+
+      playlistImportBusyRef.current = false;
     }
   };
 
@@ -2642,6 +2804,139 @@ export default function App() {
                   + New playlist
                 </Text>
               </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={importPlaylist}
+                style={[
+                  styles.coralBtn,
+                  {
+                    alignSelf: "flex-start",
+                    marginBottom: 16,
+                    backgroundColor: t.card2,
+                  },
+                ]}
+              >
+                <Text style={[
+                  styles.coralBtnText,
+                  { color: t.primary },
+                ]}>
+                  Import M3U / M3U8
+                </Text>
+              </Pressable>
+
+              <Text style={{
+                color: t.primary,
+                fontSize: 11,
+                fontWeight: "700",
+                letterSpacing: 2,
+                marginBottom: 12,
+              }}>
+                SMART COLLECTIONS
+              </Text>
+
+              {smartPlaylists.map(collection => (
+                <Pressable
+                  key={collection.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    if (!collection.tracks.length) {
+                      toast("No songs in this collection yet");
+                      return;
+                    }
+
+                    setGroup({
+                      type: "Playlist",
+                      name: collection.name,
+                      list: collection.tracks,
+                    });
+                  }}
+                  onLongPress={() =>
+                    setMenu({
+                      title: collection.name,
+                      items: [
+                        {
+                          label: "Play",
+                          icon: "play",
+                          onPress: () =>
+                            collection.tracks.length &&
+                            playList(collection.tracks, 0),
+                        },
+                        {
+                          label: "Shuffle play",
+                          icon: "shuffle",
+                          onPress: () =>
+                            collection.tracks.length &&
+                            playList(
+                              shuffleArr(collection.tracks),
+                              0,
+                            ),
+                        },
+                        {
+                          label: "Export M3U8",
+                          icon: "share",
+                          onPress: () => exportM3U(
+                            collection.name,
+                            collection.tracks,
+                          ),
+                        },
+                      ],
+                    })
+                  }
+                  style={[
+                    styles.row,
+                    {
+                      backgroundColor: t.card,
+                      marginBottom: 8,
+                      minHeight: 68,
+                    },
+                  ]}
+                >
+                  <View style={[
+                    styles.thumb,
+                    styles.thumbFallback,
+                    { backgroundColor: t.card2 },
+                  ]}>
+                    <Icon
+                      name="queue"
+                      size={22}
+                      color={t.primary}
+                    />
+                  </View>
+
+                  <View style={{ flex: 1 }}>
+                    <Text style={[
+                      styles.rowTitle,
+                      { color: t.text },
+                    ]}>
+                      {collection.name}
+                    </Text>
+
+                    <Text
+                      numberOfLines={2}
+                      style={[
+                        styles.rowSub,
+                        { color: t.dim },
+                      ]}
+                    >
+                      {collection.tracks.length} songs
+                      {" · "}
+                      {collection.description}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+
+              <Text style={{
+                color: t.primary,
+                fontSize: 11,
+                fontWeight: "700",
+                letterSpacing: 2,
+                marginTop: 16,
+                marginBottom: 12,
+              }}>
+                YOUR PLAYLISTS
+              </Text>
             </>
           }
           ListEmptyComponent={
