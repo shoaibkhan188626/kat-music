@@ -1270,13 +1270,13 @@ export default function App() {
     const match = (x) =>
       [x.title, x.artist, x.album].join(" ").toLowerCase().includes(q);
     return {
-      songs: allTracks.filter(match).slice(0, 60),
+      songs: allTracks.filter(match),
       albums: groups.Albums.filter((g) =>
         g.name.toLowerCase().includes(q),
-      ).slice(0, 20),
+      ),
       artists: groups.Artists.filter((g) =>
         g.name.toLowerCase().includes(q),
-      ).slice(0, 20),
+      ),
     };
   }, [query, allTracks, groups]);
 
