@@ -9,6 +9,8 @@ import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAY
 
 import { setupPlayer } from "./src/services/playerSetup";
 
+import { CHIPS, SORTS, sortTracks } from "./src/features/library/libraryUtils";
+
 import React, {
   useCallback,
   useEffect,
@@ -71,31 +73,6 @@ const shuffleArr = (a) => {
   }
   return x;
 };
-
-const CHIPS = [
-  "Songs",
-  "Favourites",
-  "Recent",
-  "Most played",
-  "Albums",
-  "Artists",
-  "Folders",
-  "Playlists",
-  "Queue",
-  "Recently added",
-  "Rediscover",
-  "Never played",
-  "Lossless",
-  "Long tracks",
-];
-const SORTS = [
-  ["title", "Title"],
-  ["artist", "Artist"],
-  ["album", "Album"],
-  ["duration", "Duration"],
-  ["dateAdded", "Date added"],
-  ["size", "File size"],
-];
 
 // ---- Stable (module-level) animated components ----
 // Defined OUTSIDE App so React never remounts them on App re-renders.
@@ -1512,16 +1489,7 @@ export default function App() {
   };
 
   function sortedTracks(list) {
-    const key = sort;
-    return [...list].sort((a, b) => {
-      let r;
-      if (key === "duration" || key === "dateAdded" || key === "size") {
-        r = (a[key] || 0) - (b[key] || 0);
-      } else {
-        r = String(a[key] || "").localeCompare(String(b[key] || ""));
-      }
-      return sortAsc ? r : -r;
-    });
+    return sortTracks(list, sort, sortAsc);
   }
 
   const collection = useMemo(() => {
