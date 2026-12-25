@@ -1,3 +1,5 @@
+import { STORAGE_KEYS } from "./src/storage/keys";
+
 import {
   runPlaybackOperation,
   isPlaybackBusy,
@@ -744,14 +746,14 @@ export default function App() {
     const s = stateRef.current;
 
     const snapshot = [
-      ["kat.favs", JSON.stringify(s.favs)],
-      ["kat.playlists", JSON.stringify(s.playlists)],
-      ["kat.counts", JSON.stringify(s.counts)],
-      ["kat.recent", JSON.stringify(s.recent)],
-      ["kat.lastPlayedAt", JSON.stringify(s.lastPlayedAt)],
-      ["kat.settings", JSON.stringify(s.settings)],
-      ["kat.dark", JSON.stringify(s.dark)],
-      ["kat.imported", JSON.stringify(s.imported)],
+      [STORAGE_KEYS.FAVOURITES, JSON.stringify(s.favs)],
+      [STORAGE_KEYS.PLAYLISTS, JSON.stringify(s.playlists)],
+      [STORAGE_KEYS.COUNTS, JSON.stringify(s.counts)],
+      [STORAGE_KEYS.RECENT, JSON.stringify(s.recent)],
+      [STORAGE_KEYS.LAST_PLAYED, JSON.stringify(s.lastPlayedAt)],
+      [STORAGE_KEYS.SETTINGS, JSON.stringify(s.settings)],
+      [STORAGE_KEYS.DARK_MODE, JSON.stringify(s.dark)],
+      [STORAGE_KEYS.IMPORTED, JSON.stringify(s.imported)],
     ];
 
     persistenceQueueRef.current = persistenceQueueRef.current
@@ -833,15 +835,15 @@ export default function App() {
 
       try {
         const keys = [
-          "kat.favs",
-          "kat.playlists",
-          "kat.counts",
-          "kat.recent",
-          "kat.lastPlayedAt",
-          "kat.settings",
-          "kat.dark",
-          "kat.imported",
-          "kat.resume",
+          STORAGE_KEYS.FAVOURITES,
+          STORAGE_KEYS.PLAYLISTS,
+          STORAGE_KEYS.COUNTS,
+          STORAGE_KEYS.RECENT,
+          STORAGE_KEYS.LAST_PLAYED,
+          STORAGE_KEYS.SETTINGS,
+          STORAGE_KEYS.DARK_MODE,
+          STORAGE_KEYS.IMPORTED,
+          STORAGE_KEYS.RESUME,
         ];
 
         const entries = await AsyncStorage.multiGet(keys);
@@ -856,42 +858,42 @@ export default function App() {
           return;
         }
 
-        if (values["kat.favs"] !== null) {
-          setFavs(values["kat.favs"]);
+        if (values[STORAGE_KEYS.FAVOURITES] !== null) {
+          setFavs(values[STORAGE_KEYS.FAVOURITES]);
         }
 
-        if (values["kat.playlists"] !== null) {
-          setPlaylists(values["kat.playlists"]);
+        if (values[STORAGE_KEYS.PLAYLISTS] !== null) {
+          setPlaylists(values[STORAGE_KEYS.PLAYLISTS]);
         }
 
-        if (values["kat.counts"] !== null) {
-          setCounts(values["kat.counts"]);
+        if (values[STORAGE_KEYS.COUNTS] !== null) {
+          setCounts(values[STORAGE_KEYS.COUNTS]);
         }
 
-        if (values["kat.recent"] !== null) {
-          setRecent(values["kat.recent"]);
+        if (values[STORAGE_KEYS.RECENT] !== null) {
+          setRecent(values[STORAGE_KEYS.RECENT]);
         }
 
-        if (values["kat.lastPlayedAt"] !== null) {
-          setLastPlayedAt(values["kat.lastPlayedAt"]);
+        if (values[STORAGE_KEYS.LAST_PLAYED] !== null) {
+          setLastPlayedAt(values[STORAGE_KEYS.LAST_PLAYED]);
         }
 
-        if (values["kat.settings"] !== null) {
+        if (values[STORAGE_KEYS.SETTINGS] !== null) {
           setSettings((previous) => ({
             ...previous,
-            ...values["kat.settings"],
+            ...values[STORAGE_KEYS.SETTINGS],
           }));
         }
 
-        if (values["kat.dark"] !== null) {
-          setDark(values["kat.dark"]);
+        if (values[STORAGE_KEYS.DARK_MODE] !== null) {
+          setDark(values[STORAGE_KEYS.DARK_MODE]);
         }
 
-        if (values["kat.imported"] !== null) {
-          setImported(values["kat.imported"]);
+        if (values[STORAGE_KEYS.IMPORTED] !== null) {
+          setImported(values[STORAGE_KEYS.IMPORTED]);
         }
 
-        const resume = values["kat.resume"];
+        const resume = values[STORAGE_KEYS.RESUME];
 
         if (resume?.track) {
           setContinueTrack(resume);
@@ -1258,7 +1260,7 @@ export default function App() {
         };
 
         await AsyncStorage.setItem(
-          "kat.resume",
+          STORAGE_KEYS.RESUME,
           JSON.stringify(snapshot),
         );
         });
@@ -2426,7 +2428,7 @@ export default function App() {
 
                         await refreshQueue();
 
-                        await AsyncStorage.removeItem("kat.resume");
+                        await AsyncStorage.removeItem(STORAGE_KEYS.RESUME);
 
                         toast("Playback queue cleared");
                       }).catch(() => toast("Queue operation failed"))}
