@@ -35,9 +35,23 @@ async function skipBy(dir) {
 }
 
 let lastRestartAt = 0;
+let lastRestartTrackId = null;
+let serviceRegistered = false;
 
 export async function PlaybackService() {
+  if (serviceRegistered) return;
+
   startPlaybackListening();
+
+  serviceRegistered = true;
+
+  TrackPlayer.addEventListener(
+    Event.PlaybackActiveTrackChanged,
+    () => {
+      lastRestartAt = 0;
+      lastRestartTrackId = null;
+    },
+  );
   TrackPlayer.addEventListener(Event.RemotePlay, () => remoteOperation("play", () => TrackPlayer.play()));
   TrackPlayer.addEventListener(Event.RemotePause, () => remoteOperation("pause", () => TrackPlayer.pause()));
   // Headphones / notification / lock screen: the headset button mapping
@@ -48,8 +62,18 @@ export async function PlaybackService() {
   TrackPlayer.addEventListener(Event.RemoteNext, () => remoteOperation("next", () => skipBy(1)));
   TrackPlayer.addEventListener(Event.RemotePrevious, () =>
     remoteOperation("previous", async () => {
-      if (Date.now() - lastRestartAt < 3000) {
+      const active = await TrackPlayer.getActiveTrack();
+
+      if (active?.id == null) return;
+
+      const id = String(active.id);
+
+      if (
+        lastRestartTrackId === id &&
+        Date.now() - lastRestartAt < 3000
+      ) {
         lastRestartAt = 0;
+        lastRestartTrackId = null;
         await skipBy(-1);
         return;
       }
@@ -57,8 +81,9 @@ export async function PlaybackService() {
       const progress = await TrackPlayer.getProgress();
 
       if (progress.position > 10) {
-        lastRestartAt = Date.now();
         await TrackPlayer.seekTo(0);
+        lastRestartAt = Date.now();
+        lastRestartTrackId = id;
         return;
       }
 
@@ -66,20 +91,32 @@ export async function PlaybackService() {
     }),
   );
   TrackPlayer.addEventListener(Event.RemoteStop, () => remoteOperation("stop", () => TrackPlayer.stop()));
-  TrackPlayer.addEventListener(Event.RemoteSeek, e => remoteOperation("seek", () => TrackPlayer.seekTo(e.position)));
+  TrackPlayer.addEventListener(
+    Event.RemoteSeek,
+    event => remoteOperation("seek", async () => {
+      if (
+        !Number.isFinite(event.position) ||
+        event.position < 0
+      ) return;
+
+      const progress = await TrackPlayer.getProgress();
+
+      const duration = Number(progress.duration);
+
+      const position =
+        Number.isFinite(duration) && duration > 0
+          ? Math.min(event.position, duration)
+          : event.position;
+
+      await TrackPlayer.seekTo(position);
+    }),
+  );
   TrackPlayer.addEventListener(Event.RemoteJumpForward, e =>
     remoteOperation("forward", () => TrackPlayer.seekBy(e.interval || 15)),
   );
   TrackPlayer.addEventListener(Event.RemoteJumpBackward, e =>
     remoteOperation("backward", () => TrackPlayer.seekBy(-(e.interval || 15))),
   );
-  TrackPlayer.addEventListener(Event.RemoteDuck, e =>
-    remoteOperation("audioInterruption", async () => {
-      if (e.permanent) {
-        await TrackPlayer.stop();
-      } else if (e.paused) {
-        await TrackPlayer.pause();
-      }
-    }),
-  );
+  // Native autoHandleInterruptions owns audio-focus
+  // transitions. Do not issue competing pause/stop commands.
 }

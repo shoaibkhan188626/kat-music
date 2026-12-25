@@ -12,76 +12,23 @@ import {
 } from "./analyticsStore";
 
 let controller = null;
-let timer = null;
-let flushTimer = null;
-let recovering = false;
-let ready = false;
-let failureCount = 0;
-let retryAt = 0;
-
-function reportFailure(error) {
-  failureCount += 1;
-
-  retryAt = Date.now() + Math.min(
-    60000,
-    1000 * Math.pow(2, Math.min(failureCount, 6)),
-  );
-
-  console.warn(
-    "[Aurelia] Analytics persistence unavailable",
-    error,
-  );
-}
-
-async function recover() {
-  if (
-    recovering ||
-    Date.now() < retryAt
-  ) return;
-
-  recovering = true;
-
-  try {
-    await analyticsStore.initialize();
-    await analyticsStore.flush();
-
-    ready = true;
-    failureCount = 0;
-    retryAt = 0;
-  } catch (error) {
-    ready = false;
-    reportFailure(error);
-  } finally {
-    recovering = false;
-  }
-}
-
-function flushAnalytics() {
-  if (Date.now() < retryAt) return;
-
-  analyticsStore.flush().then(() => {
-    failureCount = 0;
-    retryAt = 0;
-  }).catch(reportFailure);
-}
 let subscriptions = [];
+let retryTimer = null;
+let flushTimer = null;
+let generation = 0;
 
 export function stopPlaybackListening() {
-  if (timer !== null) {
-    clearInterval(timer);
-    timer = null;
+  generation += 1;
+
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
   }
 
   if (flushTimer !== null) {
-    clearInterval(flushTimer);
+    clearTimeout(flushTimer);
     flushTimer = null;
   }
-
-  if (ready) {
-    analyticsStore.flush().catch(reportFailure);
-  }
-
-  ready = false;
 
   for (const subscription of subscriptions) {
     subscription.remove();
@@ -91,25 +38,157 @@ export function stopPlaybackListening() {
 
   controller?.stop();
   controller = null;
+
+  return analyticsStore.flush().catch(error => {
+    console.warn(
+      "[Aurelia] Final analytics checkpoint failed",
+      error,
+    );
+  });
 }
 
 export function startPlaybackListening() {
   if (controller) return controller;
+
+  const expected = ++generation;
+
+  let ready = false;
+  let recovering = false;
+  let failures = 0;
+  let retryAt = 0;
+  let flushing = false;
+
+  const current = () => generation === expected;
+
+  function scheduleRecovery() {
+    if (!current() || retryTimer !== null) return;
+
+    const delay = Math.max(
+      0,
+      retryAt - Date.now(),
+    );
+
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+
+      if (current()) {
+        recover();
+      }
+    }, delay);
+  }
+
+  function reportFailure(error) {
+    if (!current()) return;
+
+    failures += 1;
+
+    retryAt = Date.now() + Math.min(
+      60000,
+      1000 * Math.pow(
+        2,
+        Math.min(failures, 6),
+      ),
+    );
+
+    console.warn(
+      "[Aurelia] Analytics persistence unavailable",
+      error,
+    );
+
+    scheduleRecovery();
+  }
+
+  async function recover() {
+    if (!current() || recovering) return;
+
+    if (Date.now() < retryAt) {
+      scheduleRecovery();
+      return;
+    }
+
+    recovering = true;
+
+    try {
+      await analyticsStore.initialize();
+      await analyticsStore.flush();
+
+      if (!current()) return;
+
+      if (!ready) {
+        sampler.reset();
+      }
+
+      ready = true;
+      failures = 0;
+      retryAt = 0;
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      recovering = false;
+    }
+  }
+
+  async function flush() {
+    if (
+      !current() ||
+      !ready ||
+      flushing ||
+      !analyticsStore.isDirty()
+    ) return;
+
+    if (Date.now() < retryAt) {
+      scheduleRecovery();
+      return;
+    }
+
+    flushing = true;
+
+    try {
+      await analyticsStore.flush();
+
+      if (current()) {
+        failures = 0;
+        retryAt = 0;
+      }
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      flushing = false;
+    }
+  }
+
+  function scheduleCheckpoint() {
+    if (!current() || flushTimer !== null) {
+      return;
+    }
+
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      flush();
+    }, 10000);
+  }
 
   const sampler = createBackgroundListening({
     player: TrackPlayer,
     playingState: State.Playing,
 
     onSample(result) {
-      if (!ready) return;
+      if (!current() || !ready) return;
 
-      analyticsStore.ingest(result).catch(
-        reportFailure,
-      );
+      analyticsStore.ingest(result)
+        .then(() => {
+          if (
+            current() &&
+            analyticsStore.isDirty()
+          ) {
+            scheduleCheckpoint();
+          }
+        })
+        .catch(reportFailure);
     },
 
-    onError(error) {
-      // Player may be temporarily unavailable.
+    onError() {
+      // Native player can be temporarily unavailable.
     },
   });
 
@@ -117,8 +196,29 @@ export function startPlaybackListening() {
 
   subscriptions.push(
     TrackPlayer.addEventListener(
+      Event.PlaybackProgressUpdated,
+      () => {
+        if (!current()) return;
+
+        if (!ready) {
+          recover();
+          return;
+        }
+
+        sampler.tick();
+      },
+    ),
+  );
+
+  subscriptions.push(
+    TrackPlayer.addEventListener(
       Event.PlaybackActiveTrackChanged,
-      () => sampler.reset(),
+      () => {
+        if (!current()) return;
+
+        sampler.reset();
+        flush();
+      },
     ),
   );
 
@@ -126,35 +226,33 @@ export function startPlaybackListening() {
     TrackPlayer.addEventListener(
       Event.PlaybackState,
       event => {
+        if (!current()) return;
+
+        if (event.state === State.Playing) {
+          if (ready) {
+            sampler.tick();
+          } else {
+            recover();
+          }
+
+          return;
+        }
+
         if (
           event.state === State.Stopped ||
           event.state === State.None ||
-          event.state === State.Ended
+          event.state === State.Ended ||
+          event.state === State.Error
         ) {
           sampler.reset();
-
-          if (ready) {
-            flushAnalytics();
-          }
+        } else if (ready) {
+          sampler.tick();
         }
+
+        flush();
       },
     ),
   );
-
-  timer = setInterval(() => {
-    if (!ready) {
-      recover();
-      return;
-    }
-
-    sampler.tick();
-  }, 1000);
-
-  flushTimer = setInterval(() => {
-    if (ready) {
-      flushAnalytics();
-    }
-  }, 10000);
 
   recover();
 

@@ -40,7 +40,10 @@ async function initializePlayer() {
       Capability.Pause,
       Capability.SkipToNext,
     ],
+    // Native progress events drive background analytics.
     progressUpdateEventInterval: 1,
+    forwardJumpInterval: 15,
+    backwardJumpInterval: 15,
     notificationCapabilities: [
       Capability.Play,
       Capability.Pause,
