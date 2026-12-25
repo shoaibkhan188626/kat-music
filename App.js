@@ -1886,12 +1886,48 @@ export default function App() {
   const originalQueueRef = useRef([]);
   const shuffleBusyRef = useRef(false);
 
+  const restoreQueueOrder = async (expectedIds) => {
+    const nativeQueue = await TrackPlayer.getQueue();
+
+    const working = nativeQueue.map(
+      (track) => String(track.id),
+    );
+
+    if (
+      working.length !== expectedIds.length ||
+      new Set(working).size !== working.length ||
+      new Set(expectedIds).size !== expectedIds.length ||
+      expectedIds.some((id) => !working.includes(id))
+    ) {
+      throw new Error(
+        "Queue membership changed during shuffle recovery",
+      );
+    }
+
+    for (let index = 0; index < expectedIds.length; index++) {
+      const from = working.indexOf(expectedIds[index]);
+
+      if (from !== index) {
+        await TrackPlayer.move(from, index);
+
+        const [id] = working.splice(from, 1);
+        working.splice(index, 0, id);
+      }
+    }
+  };
+
   const toggleShuffle = () => runPlaybackOperation("shuffle", async () => {
     if (shuffleBusyRef.current) {
       return;
     }
 
     shuffleBusyRef.current = true;
+
+    let previousOrder = null;
+    let mutationStarted = false;
+
+    const previousShuffleState = shuffledRef.current;
+    const previousOriginalOrder = [...originalQueueRef.current];
 
     try {
       const queue = await TrackPlayer.getQueue();
@@ -1914,6 +1950,8 @@ export default function App() {
         toast("Shuffle unavailable for duplicate queue entries");
         return;
       }
+
+      previousOrder = [...ids];
 
       let target;
       const wasShuffled = shuffledRef.current;
@@ -1949,6 +1987,8 @@ export default function App() {
         }
 
         if (from !== index) {
+          mutationStarted = true;
+
           await TrackPlayer.move(from, index);
           const [track] = working.splice(from, 1);
           working.splice(index, 0, track);
@@ -1965,7 +2005,31 @@ export default function App() {
       toast(wasShuffled ? "Shuffle off" : "Shuffle on");
     } catch (error) {
       console.warn("[Aurelia] Shuffle failed", error);
-      toast("Could not reorder playback queue");
+
+      try {
+        if (mutationStarted && previousOrder) {
+          await restoreQueueOrder(previousOrder);
+        }
+
+        shuffledRef.current = previousShuffleState;
+        originalQueueRef.current = previousOriginalOrder;
+
+        setShuffled(previousShuffleState);
+
+        toast("Shuffle failed; previous order preserved");
+      } catch (recoveryError) {
+        console.warn(
+          "[Aurelia] Shuffle recovery failed",
+          recoveryError,
+        );
+
+        shuffledRef.current = false;
+        originalQueueRef.current = [];
+
+        setShuffled(false);
+
+        toast("Queue order changed; shuffle reset");
+      }
     } finally {
       shuffleBusyRef.current = false;
       await refreshQueue();
