@@ -1248,7 +1248,7 @@ export default function App() {
       if (
         saving ||
         cancelled ||
-        ((restoringRef.current || isPlaybackBusy()) || isPlaybackBusy())
+        (restoringRef.current || isPlaybackBusy())
       ) {
         return;
       }
@@ -1268,7 +1268,7 @@ export default function App() {
 
         if (
           cancelled ||
-          ((restoringRef.current || isPlaybackBusy()) || isPlaybackBusy()) ||
+          (restoringRef.current || isPlaybackBusy()) ||
           !confirmed?.id ||
           String(track.id) !== String(confirmed.id)
         ) {
@@ -2295,8 +2295,8 @@ export default function App() {
                     if (index > 0) {
                       await TrackPlayer.move(index, index - 1);
                       refreshQueue();
-                    }).catch(() => toast("Queue operation failed"))
-                  }}
+                    }
+                  }).catch(() => toast("Queue operation failed"))}
                 >
                   <Text style={{ color: t.dim }}>Move up</Text>
                 </Pressable>
@@ -2305,8 +2305,8 @@ export default function App() {
                     if (index < qTracks.length - 1) {
                       await TrackPlayer.move(index, index + 1);
                       refreshQueue();
-                    }).catch(() => toast("Queue operation failed"))
-                  }}
+                    }
+                  }).catch(() => toast("Queue operation failed"))}
                 >
                   <Text style={{ color: t.dim }}>Move down</Text>
                 </Pressable>
