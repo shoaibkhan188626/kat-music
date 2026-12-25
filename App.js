@@ -6,7 +6,9 @@ import {
 } from "./src/theme/colors";
 import AccentPicker from "./src/components/AccentPicker";
 import SoundStudio from "./src/components/SoundStudio";
-import SynchronizedLyrics from "./src/components/SynchronizedLyrics";
+import LyricsManager, {
+  lyricsStore,
+} from "./src/components/LyricsManager";
 
 import {
   loadLocalLyrics,
@@ -111,6 +113,11 @@ import TrackPlayer, {
 } from "react-native-track-player";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import DocumentPicker from "react-native-document-picker";
+
+import {
+  collectImportedMetadata,
+  mergeImportedMetadata,
+} from "./src/features/library/enrichImportedTracks";
 import RNFS from "react-native-fs";
 import Icon from "./src/icons";
 
@@ -1708,7 +1715,8 @@ export default function App() {
   );
 
   const importBusyRef = useRef(false);
-  const enrichedImportsRef = useRef(new Set());
+  const enrichmentSnapshotRef = useRef(imported);
+  enrichmentSnapshotRef.current = imported;
 
   useEffect(() => {
     if (
@@ -1721,87 +1729,45 @@ export default function App() {
     let cancelled = false;
 
     const enrichImports = async () => {
-      for (const track of imported) {
-        if (cancelled) {
-          return;
-        }
+      const snapshot = enrichmentSnapshotRef.current;
 
-        if (!track?.path || !track.id) {
-          continue;
-        }
+      const updates = await collectImportedMetadata(
+        snapshot,
+        {
+          exists: path => RNFS.exists(path),
 
-        const id = String(track.id);
+          readMetadata: path =>
+            KatLibrary.readAudioMetadata(path),
 
-        if (
-          track.metadataVersion === 1 ||
-          enrichedImportsRef.current.has(id)
-        ) {
-          continue;
-        }
+          onError: (track, error) => {
+            console.warn(
+              "[Aurelia] Imported metadata unavailable",
+              track.id,
+              error,
+            );
+          },
+        },
+        () => cancelled,
+      );
 
-        enrichedImportsRef.current.add(id);
-
-        try {
-          const exists = await RNFS.exists(track.path);
-
-          if (!exists || cancelled) {
-            continue;
-          }
-
-          const metadata =
-            await KatLibrary.readAudioMetadata(track.path);
-
-          if (cancelled || !metadata) {
-            enrichedImportsRef.current.delete(id);
-            continue;
-          }
-
-          setImported(previous =>
-            previous.map(item => {
-              if (
-                String(item.id) !== id ||
-                item.path !== track.path
-              ) {
-                return item;
-              }
-
-              return {
-                ...item,
-                title: metadata.title || item.title,
-                artist: metadata.artist || item.artist,
-                album: metadata.album || item.album,
-                artwork: metadata.artwork || item.artwork,
-                duration:
-                  Number.isFinite(metadata.duration) &&
-                  metadata.duration > 0
-                    ? metadata.duration
-                    : item.duration,
-                size:
-                  Number.isFinite(metadata.size) &&
-                  metadata.size > 0
-                    ? metadata.size
-                    : item.size,
-                mime: metadata.mime || item.mime,
-                metadataVersion: 1,
-              };
-            }),
-          );
-        } catch (error) {
-          console.warn(
-            "[Aurelia] Imported track enrichment failed",
-            id,
-            error,
-          );
-        }
+      if (!cancelled && updates.length) {
+        setImported(previous =>
+          mergeImportedMetadata(previous, updates),
+        );
       }
     };
 
-    enrichImports();
+    enrichImports().catch(error => {
+      console.warn(
+        "[Aurelia] Metadata enrichment failed",
+        error,
+      );
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [storageReady, imported]);
+  }, [storageReady]);
 
   const importFiles = async () => {
     if (!storageReadyRef.current) {
@@ -1972,7 +1938,22 @@ export default function App() {
     });
 
     try {
-      const result = await loadLocalLyrics(RNFS, track);
+      let result = null;
+
+      try {
+        result = await lyricsStore.read(track);
+      } catch (error) {
+        console.warn(
+          "[Aurelia] Saved lyrics unavailable",
+          error,
+        );
+      }
+
+      if (!gate.isCurrent(request)) return;
+
+      if (!result) {
+        result = await loadLocalLyrics(RNFS, track);
+      }
 
       if (!gate.isCurrent(request)) return;
 
@@ -4450,9 +4431,28 @@ export default function App() {
             </View>
           </View>
           {lyrics && (
-            <SynchronizedLyrics
+            <LyricsManager
+              key={JSON.stringify([
+                lyrics.track.id,
+                lyrics.track.sourceUri ||
+                  lyrics.track.path ||
+                  lyrics.track.url ||
+                  "",
+              ])}
               lyrics={lyrics}
               accent={playerControlAccent}
+              onUpdate={result => {
+                setLyricsState(previous => {
+                  if (
+                    !previous ||
+                    previous.track !== result.track
+                  ) {
+                    return previous;
+                  }
+
+                  return result;
+                });
+              }}
             />
           )}
         </View>

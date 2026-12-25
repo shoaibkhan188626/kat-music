@@ -40,6 +40,8 @@ export async function loadLocalLyrics(
       if (parsed.type !== "empty") {
         return {
           ...parsed,
+          raw,
+          origin: "sidecar",
           source: path,
         };
       }
