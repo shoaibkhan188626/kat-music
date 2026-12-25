@@ -608,7 +608,13 @@ export default function App() {
   const [lyrics, setLyrics] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showStats, setShowStats] = useState(false);
-  const [undo, setUndo] = useState(null);
+  const [undo, setUndoState] = useState(null);
+  const undoRef = useRef(null);
+
+  const setUndo = useCallback((entry) => {
+    undoRef.current = entry;
+    setUndoState(entry);
+  }, []);
   const [continueTrack, setContinueTrack] = useState(null);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const headerCollapsedRef = useRef(false);
@@ -2427,11 +2433,19 @@ export default function App() {
                     await TrackPlayer.remove(resolved.index);
                     await refreshQueue();
 
-                    setUndo({
+                    const entry = {
                       track: removed,
                       index: resolved.index,
-                    });
-                    setTimeout(() => setUndo(null), 5000);
+                      expiresAt: Date.now() + 5000,
+                    };
+
+                    setUndo(entry);
+
+                    setTimeout(() => {
+                      if (undoRef.current === entry) {
+                        setUndo(null);
+                      }
+                    }, 5000);
                   }).catch(() => toast("Queue operation failed"))}
                 >
                   <Text style={{ color: DESTRUCTIVE }}>Remove</Text>
@@ -3688,9 +3702,43 @@ export default function App() {
           </Text>
           <Pressable
             onPress={() => runPlaybackOperation("queueEdit", async () => {
-              await TrackPlayer.add(toPlayerTrack(undo.track), undo.index);
-              refreshQueue();
-              setUndo(null);
+              const entry = undoRef.current;
+
+              if (
+                !entry ||
+                entry !== undo ||
+                Date.now() >= entry.expiresAt
+              ) {
+                return;
+              }
+
+              const nativeQueue = await TrackPlayer.getQueue();
+
+              if (
+                undoRef.current !== entry ||
+                Date.now() >= entry.expiresAt
+              ) {
+                return;
+              }
+
+              const insertIndex = Math.max(
+                0,
+                Math.min(entry.index, nativeQueue.length),
+              );
+
+              await TrackPlayer.add(
+                entry.track,
+                insertIndex === nativeQueue.length
+                  ? undefined
+                  : insertIndex,
+              );
+
+              if (undoRef.current === entry) {
+                setUndo(null);
+              }
+
+              await refreshQueue();
+              toast("Track restored");
             }).catch(() => toast("Queue operation failed"))}
           >
             <Text style={{ color: t.primary, fontWeight: "700" }}>UNDO</Text>
