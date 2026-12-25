@@ -728,7 +728,7 @@ export default function App() {
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
   const skipLockRef = useRef(0);
-  const skipBy = useCallback(async (dir) => {
+  const skipBy = useCallback((dir) => runPlaybackOperation("skip", async () => {
     const now = Date.now();
     if (now - skipLockRef.current < 700) {
       return;
@@ -770,10 +770,12 @@ export default function App() {
       if (wasPlaying) {
         await TrackPlayer.play().catch(() => {});
       }
-    } catch (e) {
+    } catch (error) {
       skipLockRef.current = 0;
+      console.warn("[Aurelia] Skip failed", error);
+      toast("Unable to skip track");
     }
-  }, []);
+  }), []);
   const skipNext = useCallback(() => skipBy(1), [skipBy]);
   const skipPrevious = useCallback(() => skipBy(-1), [skipBy]); // swipe: always previous song
   // Previous BUTTON (player + mini-player): if more than 10s of the song
