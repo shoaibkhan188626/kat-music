@@ -86,6 +86,11 @@ import {
 
 import { calculateStatistics } from "./src/features/insights/statistics";
 
+import {
+  createListeningSession,
+  sampleListening,
+} from "./src/features/insights/listeningAnalytics";
+
 import { ArtworkImage } from "./src/components/ArtworkComponents";
 
 import MiniProgress from "./src/components/MiniProgress";
@@ -1299,12 +1304,7 @@ export default function App() {
   }, []);
 
   // Qualified listening statistics.
-  const listeningRef = useRef({
-    id: null,
-    position: null,
-    listened: 0,
-    counted: false,
-  });
+  const listeningRef = useRef(createListeningSession());
 
   useEffect(() => {
     const sub = TrackPlayer.addEventListener(
@@ -1313,12 +1313,7 @@ export default function App() {
         refreshQueue();
         setAb({ a: null, b: null });
 
-        listeningRef.current = {
-          id: null,
-          position: null,
-          listened: 0,
-          counted: false,
-        };
+        listeningRef.current = createListeningSession();
       },
     );
 
@@ -1363,39 +1358,18 @@ export default function App() {
           return;
         }
 
-        if (session.id !== id) {
-          listeningRef.current = {
-            id,
-            position,
-            listened: 0,
-            counted: false,
-          };
-          return;
-        }
+        const result = sampleListening(session, {
+          id,
+          position,
+          duration: Number(progress.duration),
+          playing: state.state === State.Playing,
+          rate: stateRef.current.settings?.speed || 1,
+          now: Date.now(),
+        });
 
-        const delta =
-          session.position === null
-            ? 0
-            : position - session.position;
+        listeningRef.current = result.session;
 
-        session.position = position;
-
-        if (state.state !== State.Playing) {
-          return;
-        }
-
-        if (delta > 0 && delta <= 3) {
-          session.listened += delta;
-        }
-
-        const duration = Number(progress.duration);
-        const threshold =
-          duration > 0
-            ? Math.min(30, duration * 0.5)
-            : 30;
-
-        if (!session.counted && session.listened >= threshold) {
-          session.counted = true;
+        if (result.qualified) {
 
           setCounts((c) => ({
             ...c,
