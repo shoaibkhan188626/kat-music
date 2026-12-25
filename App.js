@@ -6,6 +6,7 @@ import {
 } from "./src/theme/colors";
 import AccentPicker from "./src/components/AccentPicker";
 import SoundStudio from "./src/components/SoundStudio";
+import { createSessionEqualizer } from "./src/services/sessionEqualizer";
 
 import {
   readAudioSession,
@@ -118,8 +119,13 @@ import {
 } from "./src/services/equalizer";
 
 const { KatLibrary, KatExtras } = NativeModules;
-const equalizer = createEqualizerController(KatExtras);
-const customEqualizer = createCustomEqualizer(KatExtras);
+const sessionEqualizer = createSessionEqualizer(KatExtras);
+
+const equalizer = {
+  isSupported: sessionEqualizer.supported,
+  applyPreset: sessionEqualizer.applyPreset,
+};
+const customEqualizer = sessionEqualizer;
 let skipDirection = 1; // +1 next (slide from right), -1 previous (from left)
 const toast = (msg) => ToastAndroid.show(msg, ToastAndroid.SHORT);
 // ---- Stable (module-level) animated components ----
@@ -249,9 +255,10 @@ export default function App() {
     setEqBusy(true);
 
     const request = ++eqRequestRef.current;
+    const session = audioSessionRef.current;
 
     try {
-      await equalizer.applyPreset(preset);
+      await equalizer.applyPreset(preset, session);
 
       if (request !== eqRequestRef.current) {
         return;
@@ -264,7 +271,7 @@ export default function App() {
 
       if (customEqualizer.supported()) {
         try {
-          setEqState(await customEqualizer.read());
+          setEqState(await customEqualizer.read(session));
         } catch (error) {
           setEqState(null);
         }
@@ -294,8 +301,10 @@ export default function App() {
     eqBusyRef.current = true;
     setEqBusy(true);
 
+    const session = audioSessionRef.current;
+
     try {
-      await operation();
+      await operation(session);
     } catch (error) {
       console.warn("[Aurelia] Sound Studio failed", error);
 
@@ -310,25 +319,29 @@ export default function App() {
   };
 
   const loadStudio = () =>
-    runStudioOperation(async () => {
-      setEqState(await customEqualizer.read());
+    runStudioOperation(async session => {
+      setEqState(await customEqualizer.read(session));
     });
 
   const selectStudioPreset = preset =>
-    runStudioOperation(async () => {
-      await equalizer.applyPreset(preset);
+    runStudioOperation(async session => {
+      await equalizer.applyPreset(preset, session);
 
       setSettings(previous => ({
         ...previous,
         eq: preset,
       }));
 
-      setEqState(await customEqualizer.read());
+      setEqState(await customEqualizer.read(session));
     });
 
   const changeStudioBand = (index, gainMb) =>
-    runStudioOperation(async () => {
-      const state = await customEqualizer.setBand(index, gainMb);
+    runStudioOperation(async session => {
+      const state = await customEqualizer.setBand(
+        index,
+        gainMb,
+        session,
+      );
       const profile = createCustomProfile(state);
 
       setEqState(state);
@@ -341,13 +354,14 @@ export default function App() {
     });
 
   const restoreStudioProfile = () =>
-    runStudioOperation(async () => {
+    runStudioOperation(async session => {
       if (!isValidCustomProfile(settings.customEq)) {
         throw new Error("No valid custom profile");
       }
 
       const state = await customEqualizer.applyProfile(
         settings.customEq,
+        session,
       );
 
       setEqState(state);
@@ -359,8 +373,8 @@ export default function App() {
     });
 
   const resetStudio = () =>
-    runStudioOperation(async () => {
-      const state = await customEqualizer.reset();
+    runStudioOperation(async session => {
+      const state = await customEqualizer.reset(session);
 
       setEqState(state);
 
@@ -591,12 +605,13 @@ export default function App() {
         if (useCustom) {
           nextState = await customEqualizer.applyProfile(
             settings.customEq,
+            session,
           );
         } else {
-          await equalizer.applyPreset(preset);
+          await equalizer.applyPreset(preset, session);
 
           if (customEqualizer.supported()) {
-            nextState = await customEqualizer.read();
+            nextState = await customEqualizer.read(session);
           }
         }
 

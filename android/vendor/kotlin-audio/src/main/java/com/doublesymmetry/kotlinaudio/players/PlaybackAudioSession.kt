@@ -4,29 +4,42 @@ import java.util.concurrent.CopyOnWriteArraySet
 
 object PlaybackAudioSession {
 
-    private val lock = Any()
+    data class Snapshot(
+        val sessionId: Int,
+        val generation: Long
+    )
 
+    private val lock = Any()
     private var owner: Any? = null
 
     @Volatile
-    private var sessionId: Int = 0
+    private var state = Snapshot(0, 0L)
 
     private val listeners =
         CopyOnWriteArraySet<(Int) -> Unit>()
 
-    fun current(): Int = sessionId
+    fun current(): Int = state.sessionId
+
+    fun snapshot(): Snapshot = state
+
+    fun <T> withSessionLock(operation: () -> T): T {
+        return synchronized(lock) {
+            operation()
+        }
+    }
 
     fun claim(token: Any, id: Int) {
         synchronized(lock) {
+            val changedOwner = owner !== token
             owner = token
-            update(id)
+            update(id, changedOwner)
         }
     }
 
     fun publish(token: Any, id: Int) {
         synchronized(lock) {
             if (owner === token) {
-                update(id)
+                update(id, false)
             }
         }
     }
@@ -35,17 +48,22 @@ object PlaybackAudioSession {
         synchronized(lock) {
             if (owner === token) {
                 owner = null
-                update(0)
+                update(0, true)
             }
         }
     }
 
-    private fun update(id: Int) {
+    private fun update(id: Int, force: Boolean) {
         val normalized = if (id > 0) id else 0
 
-        if (sessionId == normalized) return
+        if (!force && state.sessionId == normalized) {
+            return
+        }
 
-        sessionId = normalized
+        state = Snapshot(
+            normalized,
+            state.generation + 1L
+        )
 
         for (listener in listeners) {
             try {
@@ -63,7 +81,7 @@ object PlaybackAudioSession {
     fun subscribe(listener: (Int) -> Unit) {
         synchronized(lock) {
             listeners.add(listener)
-            listener(sessionId)
+            listener(state.sessionId)
         }
     }
 

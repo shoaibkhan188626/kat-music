@@ -18,6 +18,7 @@ import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -199,30 +200,20 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
     private var attachedGeneration = -1L
     private var effectsDisposed = false
 
-    private val sessionListener:
-        (AudioSessionRegistry.Snapshot) -> Unit = {
-            synchronized(eqLock) {
-                val current = AudioSessionRegistry.snapshot()
+    private val playbackSessionListener: (Int) -> Unit = {
+        synchronized(eqLock) {
+            val current = AudioSessionRegistry.snapshot()
 
-                if (
-                    attachedSessionId != current.sessionId ||
-                    attachedGeneration != current.generation
-                ) {
-                    releaseEffects()
-                }
+            if (
+                attachedSessionId != current.sessionId ||
+                attachedGeneration != current.generation
+            ) {
+                releaseEffects()
             }
-        }
-
-    private val playbackSessionListener: (Int) -> Unit = { id ->
-        if (id > 0) {
-            AudioSessionRegistry.publish(id)
-        } else {
-            AudioSessionRegistry.clear()
         }
     }
 
     init {
-        AudioSessionRegistry.addListener(sessionListener)
         PlaybackAudioSession.subscribe(playbackSessionListener)
     }
 
@@ -561,7 +552,7 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
 
     override fun invalidate() {
         PlaybackAudioSession.unsubscribe(playbackSessionListener)
-        AudioSessionRegistry.removeListener(sessionListener)
+
 
         synchronized(eqLock) {
             effectsDisposed = true
@@ -569,6 +560,202 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
         }
 
         super.invalidate()
+    }
+
+    private fun requireExpectedSession(
+        sessionId: Int,
+        generation: Double
+    ) {
+        val current = AudioSessionRegistry.snapshot()
+
+        check(
+            !effectsDisposed &&
+            sessionId > 0 &&
+            current.sessionId == sessionId &&
+            current.generation.toDouble() == generation
+        ) {
+            "Playback audio session changed"
+        }
+    }
+
+    private fun sessionOperation(
+        sessionId: Int,
+        generation: Double,
+        promise: Promise,
+        operation: () -> Unit
+    ) {
+        PlaybackAudioSession.withSessionLock {
+            synchronized(eqLock) {
+                try {
+                    requireExpectedSession(
+                        sessionId,
+                        generation
+                    )
+
+                    operation()
+                } catch (error: Exception) {
+                    promise.reject(
+                        "EQ_SESSION",
+                        error.message,
+                        error
+                    )
+                }
+            }
+        }
+    }
+
+    @ReactMethod
+    fun setSessionEqPreset(
+        preset: String,
+        sessionId: Int,
+        generation: Double,
+        promise: Promise
+    ) {
+        sessionOperation(sessionId, generation, promise) {
+            setEqPreset(preset, promise)
+        }
+    }
+
+    @ReactMethod
+    fun getSessionEqualizerState(
+        sessionId: Int,
+        generation: Double,
+        promise: Promise
+    ) {
+        sessionOperation(sessionId, generation, promise) {
+            getEqualizerState(promise)
+        }
+    }
+
+    @ReactMethod
+    fun setSessionEqBandGain(
+        band: Int,
+        gainMb: Int,
+        sessionId: Int,
+        generation: Double,
+        promise: Promise
+    ) {
+        sessionOperation(sessionId, generation, promise) {
+            setEqBandGain(band, gainMb, promise)
+        }
+    }
+
+    @ReactMethod
+    fun resetSessionEqualizer(
+        sessionId: Int,
+        generation: Double,
+        promise: Promise
+    ) {
+        sessionOperation(sessionId, generation, promise) {
+            resetEqualizer(promise)
+        }
+    }
+
+    @ReactMethod
+    fun applySessionEqProfile(
+        gains: ReadableArray,
+        sessionId: Int,
+        generation: Double,
+        promise: Promise
+    ) {
+        sessionOperation(sessionId, generation, promise) {
+            val eq = requireEqualizer()
+            val count = eq.numberOfBands.toInt()
+            val range = eq.bandLevelRange
+
+            require(gains.size() == count) {
+                "Profile band count mismatch"
+            }
+
+            val levels = ShortArray(count)
+            val seen = HashSet<Int>()
+
+            for (i in 0 until gains.size()) {
+                val band = gains.getMap(i)
+                    ?: error("Invalid profile band")
+
+                val index = band.getInt("index")
+
+                require(
+                    index in 0 until count &&
+                    seen.add(index)
+                ) {
+                    "Invalid or duplicate profile band"
+                }
+
+                levels[index] = band.getInt("gainMb")
+                    .coerceIn(
+                        range[0].toInt(),
+                        range[1].toInt()
+                    ).toShort()
+            }
+
+            val original = ShortArray(count) {
+                eq.getBandLevel(it.toShort())
+            }
+
+            val wasEnabled = eq.enabled
+            val bassEnabled = bass?.enabled == true
+            val virtualizerEnabled =
+                virtualizer?.enabled == true
+
+            try {
+                disableOptionalEffects()
+
+                for (i in 0 until count) {
+                    requireExpectedSession(
+                        sessionId,
+                        generation
+                    )
+
+                    eq.setBandLevel(
+                        i.toShort(),
+                        levels[i]
+                    )
+                }
+
+                requireSuccess(eq.setEnabled(true))
+
+                requireExpectedSession(
+                    sessionId,
+                    generation
+                )
+
+                promise.resolve(equalizerState(eq))
+            } catch (error: Exception) {
+                try {
+                    requireExpectedSession(
+                        sessionId,
+                        generation
+                    )
+
+                    for (i in 0 until count) {
+                        eq.setBandLevel(
+                            i.toShort(),
+                            original[i]
+                        )
+                    }
+
+                    requireSuccess(
+                        eq.setEnabled(wasEnabled)
+                    )
+
+                    bass?.setEnabled(bassEnabled)
+
+                    virtualizer?.setEnabled(
+                        virtualizerEnabled
+                    )
+                } catch (rollback: Exception) {
+                    android.util.Log.w(
+                        "Aurelia",
+                        "EQ profile rollback failed",
+                        rollback
+                    )
+                }
+
+                throw error
+            }
+        }
     }
 
     // ---------- audio output ----------
