@@ -5,6 +5,13 @@ import {
   alphaColor,
 } from "./src/theme/colors";
 import AccentPicker from "./src/components/AccentPicker";
+import SoundStudio from "./src/components/SoundStudio";
+
+import {
+  createCustomEqualizer,
+  createCustomProfile,
+  isValidCustomProfile,
+} from "./src/services/customEqualizer";
 import { decodeStoredEntries } from "./src/storage/validation";
 
 import {
@@ -107,6 +114,7 @@ import {
 
 const { KatLibrary, KatExtras } = NativeModules;
 const equalizer = createEqualizerController(KatExtras);
+const customEqualizer = createCustomEqualizer(KatExtras);
 let skipDirection = 1; // +1 next (slide from right), -1 previous (from left)
 const toast = (msg) => ToastAndroid.show(msg, ToastAndroid.SHORT);
 // ---- Stable (module-level) animated components ----
@@ -140,6 +148,7 @@ export default function App() {
     compact: false,
     speed: 1,
     eq: "flat",
+    customEq: null,
     accentColor: null,
   });
 
@@ -162,6 +171,10 @@ export default function App() {
     ? playerAccent
     : "#D8B978";
 
+  const [storageReady, setStorageReady] = useState(false);
+  const storageReadyRef = useRef(false);
+
+  const [eqState, setEqState] = useState(null);
   const [eqBusy, setEqBusy] = useState(false);
   const eqBusyRef = useRef(false);
   const eqRequestRef = useRef(0);
@@ -195,6 +208,14 @@ export default function App() {
         eq: preset,
       }));
 
+      if (customEqualizer.supported()) {
+        try {
+          setEqState(await customEqualizer.read());
+        } catch (error) {
+          setEqState(null);
+        }
+      }
+
       toast(`EQ: ${getPresetLabel(preset)}`);
     } catch (error) {
       console.warn("[Aurelia] Equalizer preset failed", error);
@@ -206,6 +227,90 @@ export default function App() {
       }
     }
   };
+
+  const runStudioOperation = async operation => {
+    if (eqBusyRef.current || !storageReadyRef.current) {
+      return;
+    }
+
+    eqBusyRef.current = true;
+    setEqBusy(true);
+
+    try {
+      await operation();
+    } catch (error) {
+      console.warn("[Aurelia] Sound Studio failed", error);
+
+      setEqState(null);
+      eqRestoreKeyRef.current = null;
+
+      toast("Audio effect unavailable");
+    } finally {
+      eqBusyRef.current = false;
+      setEqBusy(false);
+    }
+  };
+
+  const loadStudio = () =>
+    runStudioOperation(async () => {
+      setEqState(await customEqualizer.read());
+    });
+
+  const selectStudioPreset = preset =>
+    runStudioOperation(async () => {
+      await equalizer.applyPreset(preset);
+
+      setSettings(previous => ({
+        ...previous,
+        eq: preset,
+      }));
+
+      setEqState(await customEqualizer.read());
+    });
+
+  const changeStudioBand = (index, gainMb) =>
+    runStudioOperation(async () => {
+      const state = await customEqualizer.setBand(index, gainMb);
+      const profile = createCustomProfile(state);
+
+      setEqState(state);
+
+      setSettings(previous => ({
+        ...previous,
+        eq: "custom",
+        customEq: profile,
+      }));
+    });
+
+  const restoreStudioProfile = () =>
+    runStudioOperation(async () => {
+      if (!isValidCustomProfile(settings.customEq)) {
+        throw new Error("No valid custom profile");
+      }
+
+      const state = await customEqualizer.applyProfile(
+        settings.customEq,
+      );
+
+      setEqState(state);
+
+      setSettings(previous => ({
+        ...previous,
+        eq: "custom",
+      }));
+    });
+
+  const resetStudio = () =>
+    runStudioOperation(async () => {
+      const state = await customEqualizer.reset();
+
+      setEqState(state);
+
+      setSettings(previous => ({
+        ...previous,
+        eq: "flat",
+      }));
+    });
 
   const [sort, setSort] = useState("title");
   const [sortAsc, setSortAsc] = useState(true);
@@ -390,31 +495,63 @@ export default function App() {
       return;
     }
 
-    const preset = normalizePreset(settings.eq);
-    const key = JSON.stringify([String(current.id), preset]);
+    const useCustom =
+      settings.eq === "custom" &&
+      isValidCustomProfile(settings.customEq);
+
+    const preset = useCustom
+      ? "custom"
+      : normalizePreset(settings.eq);
+
+    const key = JSON.stringify([
+      String(current.id),
+      preset,
+      useCustom ? settings.customEq : null,
+    ]);
 
     if (eqRestoreKeyRef.current === key) {
       return;
     }
 
     eqRestoreKeyRef.current = key;
+    eqBusyRef.current = true;
+    setEqBusy(true);
 
-    const request = eqRequestRef.current;
+    const restore = async () => {
+      try {
+        if (useCustom) {
+          setEqState(
+            await customEqualizer.applyProfile(settings.customEq),
+          );
+        } else {
+          await equalizer.applyPreset(preset);
 
-    equalizer.applyPreset(preset).catch(error => {
-      if (
-        request === eqRequestRef.current &&
-        eqRestoreKeyRef.current === key
-      ) {
-        eqRestoreKeyRef.current = null;
+          if (customEqualizer.supported()) {
+            setEqState(await customEqualizer.read());
+          }
+        }
+      } catch (error) {
+        setEqState(null);
+
+        console.warn(
+          "[Aurelia] Equalizer restoration failed",
+          error,
+        );
+      } finally {
+        eqBusyRef.current = false;
+        setEqBusy(false);
       }
+    };
 
-      console.warn(
-        "[Aurelia] Equalizer restoration failed",
-        error,
-      );
-    });
-  }, [storageReady, current?.id, playing, settings.eq, eqBusy]);
+    restore();
+  }, [
+    storageReady,
+    current?.id,
+    playing,
+    settings.eq,
+    settings.customEq,
+    eqBusy,
+  ]);
   // Home-screen widget stays in sync with playback.
   useEffect(() => {
     if (KatExtras && KatExtras.updateWidget) {
@@ -569,8 +706,6 @@ export default function App() {
     }
   }, []);
 
-  const [storageReady, setStorageReady] = useState(false);
-  const storageReadyRef = useRef(false);
   const persistenceQueueRef = useRef(Promise.resolve());
 
   const persist = useCallback(async () => {
@@ -3211,9 +3346,28 @@ export default function App() {
               Equalizer preset
             </Text>
             <Text style={{ color: eqBusy ? t.dim : t.primary }}>
-              {eqBusy ? "Applying..." : getPresetLabel(settings.eq)}
+              {eqBusy
+                ? "Applying..."
+                : settings.eq === "custom"
+                  ? "My Sound"
+                  : getPresetLabel(settings.eq)}
             </Text>
           </Pressable>
+          <SoundStudio
+            theme={t}
+            state={eqState}
+            busy={eqBusy || !storageReady}
+            preset={settings.eq}
+            hasCustomProfile={
+              isValidCustomProfile(settings.customEq)
+            }
+            onLoad={loadStudio}
+            onPreset={selectStudioPreset}
+            onBand={changeStudioBand}
+            onRestoreCustom={restoreStudioProfile}
+            onReset={resetStudio}
+          />
+
           <Text style={[styles.section, { color: t.dim }]}>CAST & WIDGET</Text>
           <Pressable
             style={[styles.settingRow, { borderColor: t.line }]}
