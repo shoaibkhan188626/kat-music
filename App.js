@@ -1,3 +1,8 @@
+import {
+  runPlaybackOperation,
+  isPlaybackBusy,
+} from "./src/services/playbackCoordinator";
+
 import React, {
   useCallback,
   useEffect,
@@ -1063,7 +1068,7 @@ export default function App() {
       }
     };
 
-    restore();
+    runPlaybackOperation("restore", restore).catch(() => {});
   }, [
     storageReady,
     loading,
@@ -1348,7 +1353,7 @@ export default function App() {
   }
 
   const playList = useCallback(
-    async (list, startIndex = 0, shouldOpenPlayer = false) => {
+    (list, startIndex = 0, shouldOpenPlayer = false) => runPlaybackOperation("playList", async () => {
       if (!list.length) {
         return;
       }
@@ -1366,7 +1371,7 @@ export default function App() {
       if (shouldOpenPlayer) {
         openPlayer();
       }
-    },
+    }).catch(() => toast("Unable to start playback")),
     [refreshQueue, openPlayer],
   );
 
@@ -1787,7 +1792,7 @@ export default function App() {
   const originalQueueRef = useRef([]);
   const shuffleBusyRef = useRef(false);
 
-  const toggleShuffle = async () => {
+  const toggleShuffle = () => runPlaybackOperation("shuffle", async () => {
     if (shuffleBusyRef.current) {
       return;
     }
@@ -1869,7 +1874,7 @@ export default function App() {
       shuffleBusyRef.current = false;
       await refreshQueue();
     }
-  };
+  });
 
   const cycleRepeat = async () => {
     const nextMode =
