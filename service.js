@@ -1,4 +1,14 @@
 import TrackPlayer, {Event, RepeatMode, State} from 'react-native-track-player';
+import {runPlaybackOperation} from './src/services/playbackCoordinator';
+
+function remoteOperation(name, operation) {
+  return runPlaybackOperation(
+    `remote:${name}`,
+    operation,
+  ).catch(error => {
+    console.warn(`[Aurelia] Remote ${name} failed`, error);
+  });
+}
 
 // Explicit index-based skipping, same as the in-app buttons:
 // skipToPrevious() restarts the current song after a few seconds of
@@ -20,45 +30,54 @@ async function skipBy(dir) {
     const wasPlaying = st && (st.state === State.Playing || st.state === State.Buffering);
     await TrackPlayer.skip(target);
     if (wasPlaying) { await TrackPlayer.play().catch(() => {}); }
-  } catch (e) {}
+  } catch (error) { throw error; }
 }
 
 let lastRestartAt = 0;
 
 export async function PlaybackService() {
-  TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
-  TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
+  TrackPlayer.addEventListener(Event.RemotePlay, () => remoteOperation("play", () => TrackPlayer.play()));
+  TrackPlayer.addEventListener(Event.RemotePause, () => remoteOperation("pause", () => TrackPlayer.pause()));
   // Headphones / notification / lock screen: the headset button mapping
   // (double-tap = next, triple-tap = previous) arrives here as
   // RemoteNext/RemotePrevious. Previous uses the same rule as the in-app
   // button: >10s played -> restart current song (first triple-tap);
   // under 10s -> previous song (second triple-tap, or single press early).
-  TrackPlayer.addEventListener(Event.RemoteNext, () => skipBy(1));
-  TrackPlayer.addEventListener(Event.RemotePrevious, async () => {
-    if (Date.now() - lastRestartAt < 3000) { lastRestartAt = 0; skipBy(-1); return; }
-    try {
-      const prog = await TrackPlayer.getProgress().catch(() => null);
-      if (prog && prog.position > 10) {
+  TrackPlayer.addEventListener(Event.RemoteNext, () => remoteOperation("next", () => skipBy(1)));
+  TrackPlayer.addEventListener(Event.RemotePrevious, () =>
+    remoteOperation("previous", async () => {
+      if (Date.now() - lastRestartAt < 3000) {
+        lastRestartAt = 0;
+        await skipBy(-1);
+        return;
+      }
+
+      const progress = await TrackPlayer.getProgress();
+
+      if (progress.position > 10) {
         lastRestartAt = Date.now();
         await TrackPlayer.seekTo(0);
         return;
       }
-    } catch (e) {}
-    skipBy(-1);
-  });
-  TrackPlayer.addEventListener(Event.RemoteStop, () => TrackPlayer.stop());
-  TrackPlayer.addEventListener(Event.RemoteSeek, e => TrackPlayer.seekTo(e.position));
+
+      await skipBy(-1);
+    }),
+  );
+  TrackPlayer.addEventListener(Event.RemoteStop, () => remoteOperation("stop", () => TrackPlayer.stop()));
+  TrackPlayer.addEventListener(Event.RemoteSeek, e => remoteOperation("seek", () => TrackPlayer.seekTo(e.position)));
   TrackPlayer.addEventListener(Event.RemoteJumpForward, e =>
-    TrackPlayer.seekBy(e.interval || 15),
+    remoteOperation("forward", () => TrackPlayer.seekBy(e.interval || 15)),
   );
   TrackPlayer.addEventListener(Event.RemoteJumpBackward, e =>
-    TrackPlayer.seekBy(-(e.interval || 15)),
+    remoteOperation("backward", () => TrackPlayer.seekBy(-(e.interval || 15))),
   );
-  TrackPlayer.addEventListener(Event.RemoteDuck, async e => {
-    if (e.paused) {
-      await TrackPlayer.pause();
-    } else if (e.permanent) {
-      await TrackPlayer.stop();
-    }
-  });
+  TrackPlayer.addEventListener(Event.RemoteDuck, e =>
+    remoteOperation("audioInterruption", async () => {
+      if (e.permanent) {
+        await TrackPlayer.stop();
+      } else if (e.paused) {
+        await TrackPlayer.pause();
+      }
+    }),
+  );
 }
