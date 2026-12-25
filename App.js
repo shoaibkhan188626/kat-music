@@ -526,7 +526,7 @@ export default function App() {
     }).start();
   }, [playerDragX, playerDragY]);
   const dragYRef = useRef(0);
-  const seekZoneRef = useRef(null);
+
   const closePlayer = useCallback(
     (after) => {
       const remaining = Math.max(0, PLAYER_H - dragYRef.current);
@@ -3316,21 +3316,11 @@ export default function App() {
       // empty space, over buttons — not only on the artwork. Touches that
       // start on the Bauhaus seek ring's annulus are excluded so ring
       // scrubbing belongs to the ring, not to swipe-to-skip/close.
-      onMoveShouldSetPanResponderCapture: (e, g) => {
+      onMoveShouldSetPanResponder: (e, g) => {
         if (Math.abs(g.dx) <= 12 && Math.abs(g.dy) <= 12) {
           return false;
         }
-        const z = seekZoneRef.current;
-        if (z) {
-          const cx = z.x + z.size / 2;
-          const cy = z.y + z.size / 2;
-          const dx = e.nativeEvent.pageX - g.dx - cx;
-          const dy = e.nativeEvent.pageY - g.dy - cy;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist >= z.inner && dist <= z.outer) {
-            return false;
-          }
-        }
+
         return true;
       },
       onPanResponderGrant: () => {
@@ -3624,9 +3614,7 @@ export default function App() {
                 artworkUri={artUri}
                 onArtworkPress={artworkTap}
                 onArtworkLongPress={() => setDetails(current)}
-                onZone={(z) => {
-                  seekZoneRef.current = z;
-                }}
+
               />
               <Text numberOfLines={1} style={styles.playerTitle}>
                 {current.title}

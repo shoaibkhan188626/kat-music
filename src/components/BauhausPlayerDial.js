@@ -14,9 +14,10 @@ import TrackPlayer, {
   useProgress,
 } from "react-native-track-player";
 import BauhausProgressRing from "./BauhausProgressRing";
+import LinearSeekBar from "./LinearSeekBar";
 import PlayerWaveform from "./PlayerWaveform";
 import { BauhausArtwork } from "./ArtworkComponents";
-import { fmt } from "../utils/formatters";
+
 import {
   DIAL_SIZE,
   BAUHAUS_RED,
@@ -39,7 +40,7 @@ const BauhausPlayerDial = React.memo(
     artworkUri,
     onArtworkPress,
     onArtworkLongPress,
-    onZone,
+
   }) => {
     const progress = useProgress(200);
     const dur = progress.duration || durationFallback || 0;
@@ -167,7 +168,7 @@ const BauhausPlayerDial = React.memo(
         : dur
         ? Math.min(1, progress.position / dur)
         : 0;
-    const shownSec = Math.floor(ratio * dur);
+
     const artSize = DIAL_SIZE - 40;
     return (
       <View style={{ alignSelf: "stretch", alignItems: "center" }}>
@@ -175,20 +176,21 @@ const BauhausPlayerDial = React.memo(
           size={DIAL_SIZE}
           ratio={ratio}
           accent={accentColor}
-          onSeek={onSeek}
-          onZone={onZone}
+
         >
           <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
             <BauhausArtwork uri={artworkUri} size={artSize} />
           </Pressable>
         </BauhausProgressRing>
         <View style={styles.timeRow}>
-          <Text style={styles.timeText}>{fmt(shownSec)}</Text>
           <PlayerWaveform playing={playing} enabled={waveform} />
-          <Text style={[styles.timeText, { textAlign: "right" }]}>
-            {fmt(dur)}
-          </Text>
         </View>
+        <LinearSeekBar
+          ratio={ratio}
+          duration={dur}
+          accent={accentColor}
+          onSeek={onSeek}
+        />
       </View>
     );
   },

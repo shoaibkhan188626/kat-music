@@ -170,9 +170,9 @@ const BauhausProgressRing = React.memo(({
     <View
       ref={rootRef}
       onLayout={reportZone}
-      accessibilityRole="adjustable"
-      accessibilityLabel="Seek"
-      accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
+      accessibilityRole={onSeek ? "adjustable" : undefined}
+      accessibilityLabel={onSeek ? "Seek" : undefined}
+      accessibilityActions={onSeek ? [{name: 'increment'}, {name: 'decrement'}] : undefined}
       onAccessibilityAction={e => {
         if (!onSeek) { return; }
         const step = e.nativeEvent.actionName === 'increment' ? 0.05 : -0.05;
