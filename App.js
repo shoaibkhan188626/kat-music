@@ -7,7 +7,7 @@ import {
 
 import { fmt, fmtSize, fmtDur, extOf, isLossless } from "./src/utils/formatters";
 
-import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, NAV, THEMES } from "./src/theme/tokens";
+import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, THEMES } from "./src/theme/tokens";
 
 import { setupPlayer } from "./src/services/playerSetup";
 
@@ -34,6 +34,8 @@ import MiniProgress from "./src/components/MiniProgress";
 import TrackRow from "./src/components/TrackRow";
 
 import BauhausPlayerDial from "./src/components/BauhausPlayerDial";
+
+import { GlassButton, BottomNav } from "./src/components/NavigationControls";
 
 import React, {
   useCallback,
@@ -3750,57 +3752,6 @@ export default function App() {
 // Reusable frosted-glass button: one component for every circular glass
 // control in the player (top bar, meta, transport, play). Press feedback
 // is a native-driver spring scale, so taps feel fluid everywhere.
-const GlassButton = React.memo(
-  ({ icon, iconSize = 24, iconColor = "#fff", style, onPress, children }) => {
-    const scale = useRef(new Animated.Value(1)).current;
-    const springTo = (v) =>
-      Animated.spring(scale, {
-        toValue: v,
-        useNativeDriver: true,
-        tension: 180,
-        friction: 12,
-      }).start();
-    return (
-      <Pressable
-        onPress={onPress}
-        onPressIn={() => springTo(0.92)}
-        onPressOut={() => springTo(1)}
-      >
-        <Animated.View style={[style, { transform: [{ scale }] }]}>
-          {children || <Icon name={icon} size={iconSize} color={iconColor} />}
-        </Animated.View>
-      </Pressable>
-    );
-  },
-);
-
-const BottomNav = ({
-  active,
-  color = "#FFFFFF",
-  dim = "#B4B4B8",
-  onSelect,
-  style,
-}) => (
-  <View style={[styles.bottomNav, style]}>
-    {NAV.map(([label, icon, accent]) => (
-      <Pressable
-        key={label}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: active === label }}
-        onPress={() => onSelect(label)}
-        style={styles.navItem}
-      >
-        <LineIcon name={icon} size={24} color={color} accent={accent} />
-        <Text
-          style={[styles.navLabel, { color: active === label ? color : dim }]}
-        >
-          {label === "Playlists" ? "Playlist" : label}
-        </Text>
-      </Pressable>
-    ))}
-  </View>
-);
-
 const styles = StyleSheet.create({
   playerBody: {
     flex: 1,
