@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from "./src/storage/keys";
+import { decodeStoredEntries } from "./src/storage/validation";
 
 import {
   mergeLibraryTracks,
@@ -577,12 +578,16 @@ export default function App() {
         ];
 
         const entries = await AsyncStorage.multiGet(keys);
-        const values = Object.fromEntries(
-          entries.map(([key, value]) => [
-            key,
-            value === null ? null : JSON.parse(value),
-          ]),
-        );
+
+        const { values, invalidKeys } =
+          decodeStoredEntries(entries);
+
+        if (invalidKeys.length) {
+          console.warn(
+            "[Aurelia] Invalid persisted storage keys",
+            invalidKeys,
+          );
+        }
 
         if (cancelled) {
           return;
@@ -627,6 +632,18 @@ export default function App() {
 
         if (resume?.track) {
           setContinueTrack(resume);
+        }
+
+        if (invalidKeys.length) {
+          toast(
+            "Some saved data is damaged. Automatic saving disabled.",
+          );
+
+          if (!cancelled) {
+            await scan();
+          }
+
+          return;
         }
 
         storageReadyRef.current = true;
