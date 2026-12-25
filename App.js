@@ -1818,6 +1818,29 @@ export default function App() {
     }, 1000);
   };
 
+  const resolveQueueIndex = async (trackId) => {
+    const queue = await TrackPlayer.getQueue();
+    const id = String(trackId);
+
+    const matches = queue
+      .map((track, index) => ({
+        id: String(track.id),
+        index,
+      }))
+      .filter((track) => track.id === id);
+
+    if (matches.length !== 1) {
+      throw new Error(
+        "Queue entry is missing or ambiguous",
+      );
+    }
+
+    return {
+      queue,
+      index: matches[0].index,
+    };
+  };
+
   const originalQueueRef = useRef([]);
   const shuffleBusyRef = useRef(false);
 
@@ -2323,9 +2346,15 @@ export default function App() {
               <View style={styles.queueActions}>
                 <Pressable
                   onPress={() => runPlaybackOperation("queueEdit", async () => {
-                    if (index > 0) {
-                      await TrackPlayer.move(index, index - 1);
-                      refreshQueue();
+                    const resolved = await resolveQueueIndex(item.id);
+
+                    if (resolved.index > 0) {
+                      await TrackPlayer.move(
+                        resolved.index,
+                        resolved.index - 1,
+                      );
+
+                      await refreshQueue();
                     }
                   }).catch(() => toast("Queue operation failed"))}
                 >
@@ -2333,9 +2362,15 @@ export default function App() {
                 </Pressable>
                 <Pressable
                   onPress={() => runPlaybackOperation("queueEdit", async () => {
-                    if (index < qTracks.length - 1) {
-                      await TrackPlayer.move(index, index + 1);
-                      refreshQueue();
+                    const resolved = await resolveQueueIndex(item.id);
+
+                    if (resolved.index < resolved.queue.length - 1) {
+                      await TrackPlayer.move(
+                        resolved.index,
+                        resolved.index + 1,
+                      );
+
+                      await refreshQueue();
                     }
                   }).catch(() => toast("Queue operation failed"))}
                 >
@@ -2343,9 +2378,16 @@ export default function App() {
                 </Pressable>
                 <Pressable
                   onPress={() => runPlaybackOperation("queueEdit", async () => {
-                    await TrackPlayer.remove(index);
-                    refreshQueue();
-                    setUndo({ track: item, index });
+                    const resolved = await resolveQueueIndex(item.id);
+                    const removed = resolved.queue[resolved.index];
+
+                    await TrackPlayer.remove(resolved.index);
+                    await refreshQueue();
+
+                    setUndo({
+                      track: removed,
+                      index: resolved.index,
+                    });
                     setTimeout(() => setUndo(null), 5000);
                   }).catch(() => toast("Queue operation failed"))}
                 >
