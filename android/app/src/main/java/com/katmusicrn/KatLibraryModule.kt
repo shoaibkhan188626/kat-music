@@ -80,4 +80,172 @@ class KatLibraryModule(reactContext: ReactApplicationContext) :
       }
     }.start()
   }
+
+    @com.facebook.react.bridge.ReactMethod
+    fun readAudioMetadata(
+        path: String,
+        promise: com.facebook.react.bridge.Promise
+    ) {
+        Thread {
+            val retriever = android.media.MediaMetadataRetriever()
+
+            try {
+                val file = java.io.File(path)
+
+                if (!file.isFile) {
+                    throw java.io.FileNotFoundException(path)
+                }
+
+                retriever.setDataSource(file.absolutePath)
+
+                val result = com.facebook.react.bridge.Arguments.createMap()
+
+                fun putMetadata(name: String, key: Int) {
+                    val value = retriever.extractMetadata(key)?.trim()
+
+                    if (!value.isNullOrEmpty()) {
+                        result.putString(name, value)
+                    }
+                }
+
+                putMetadata(
+                    "title",
+                    android.media.MediaMetadataRetriever.METADATA_KEY_TITLE
+                )
+
+                putMetadata(
+                    "artist",
+                    android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST
+                )
+
+                putMetadata(
+                    "album",
+                    android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM
+                )
+
+                putMetadata(
+                    "mime",
+                    android.media.MediaMetadataRetriever.METADATA_KEY_MIMETYPE
+                )
+
+                val duration = retriever.extractMetadata(
+                    android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
+                )?.toLongOrNull()
+
+                if (duration != null && duration > 0) {
+                    result.putDouble("duration", duration / 1000.0)
+                }
+
+                result.putDouble("size", file.length().toDouble())
+
+                try {
+                    val embedded = retriever.embeddedPicture
+
+                    if (embedded != null && embedded.size <= 20 * 1024 * 1024) {
+                        val options = android.graphics.BitmapFactory.Options()
+                        options.inJustDecodeBounds = true
+
+                        android.graphics.BitmapFactory.decodeByteArray(
+                            embedded, 0, embedded.size, options
+                        )
+
+                        if (options.outWidth > 0 && options.outHeight > 0) {
+                            var sample = 1
+
+                            while (
+                                options.outWidth / sample > 1024 ||
+                                options.outHeight / sample > 1024
+                            ) {
+                                sample *= 2
+                            }
+
+                            options.inSampleSize = sample
+                            options.inJustDecodeBounds = false
+
+                            val bitmap = android.graphics.BitmapFactory.decodeByteArray(
+                                embedded, 0, embedded.size, options
+                            )
+
+                            if (bitmap != null) {
+                                try {
+                                    val context = reactApplicationContext
+
+                                    val directory = java.io.File(
+                                        context.filesDir,
+                                        "aurelia-artwork"
+                                    )
+
+                                    directory.mkdirs()
+
+                                    val identity = file.absolutePath +
+                                        ":" + file.length() +
+                                        ":" + file.lastModified()
+
+                                    val digest = java.security.MessageDigest
+                                        .getInstance("SHA-256")
+                                        .digest(identity.toByteArray(Charsets.UTF_8))
+                                        .joinToString("") {
+                                            "%02x".format(it.toInt() and 0xff)
+                                        }
+
+                                    val artwork = java.io.File(
+                                        directory,
+                                        "$digest.jpg"
+                                    )
+
+                                    val temporary = java.io.File(
+                                        directory,
+                                        "$digest.tmp"
+                                    )
+
+                                    try {
+                                        val saved = java.io.FileOutputStream(
+                                            temporary
+                                        ).use { stream ->
+                                            bitmap.compress(
+                                                android.graphics.Bitmap.CompressFormat.JPEG,
+                                                90,
+                                                stream
+                                            )
+                                        }
+
+                                        if (saved && temporary.renameTo(artwork)) {
+                                            result.putString(
+                                                "artwork",
+                                                android.net.Uri.fromFile(artwork).toString()
+                                            )
+                                        } else if (artwork.isFile) {
+                                            result.putString(
+                                                "artwork",
+                                                android.net.Uri.fromFile(artwork).toString()
+                                            )
+                                        }
+                                    } finally {
+                                        temporary.delete()
+                                    }
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.w(
+                        "Aurelia",
+                        "Embedded artwork extraction failed",
+                        error
+                    )
+                }
+
+                promise.resolve(result)
+            } catch (error: Exception) {
+                promise.reject("AUDIO_METADATA_FAILED", error)
+            } finally {
+                try {
+                    retriever.release()
+                } catch (_: Exception) {
+                }
+            }
+        }.start()
+    }
 }
