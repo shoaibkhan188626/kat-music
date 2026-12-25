@@ -2893,7 +2893,10 @@ export default function App() {
         {...miniPan.panHandlers}
       >
         <View pointerEvents="none" style={styles.miniGlassHighlight} />
-        <MiniProgress durationFallback={current.duration} />
+        <MiniProgress
+          durationFallback={current.duration}
+          accentColor={t.primary}
+        />
         <Pressable
           onPress={openPlayer}
           style={{
