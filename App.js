@@ -1259,6 +1259,100 @@ export default function App() {
   );
 
   const importBusyRef = useRef(false);
+  const enrichedImportsRef = useRef(new Set());
+
+  useEffect(() => {
+    if (
+      !storageReady ||
+      typeof KatLibrary?.readAudioMetadata !== "function"
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const enrichImports = async () => {
+      for (const track of imported) {
+        if (cancelled) {
+          return;
+        }
+
+        if (!track?.path || !track.id) {
+          continue;
+        }
+
+        const id = String(track.id);
+
+        if (
+          track.metadataVersion === 1 ||
+          enrichedImportsRef.current.has(id)
+        ) {
+          continue;
+        }
+
+        enrichedImportsRef.current.add(id);
+
+        try {
+          const exists = await RNFS.exists(track.path);
+
+          if (!exists || cancelled) {
+            continue;
+          }
+
+          const metadata =
+            await KatLibrary.readAudioMetadata(track.path);
+
+          if (cancelled || !metadata) {
+            enrichedImportsRef.current.delete(id);
+            continue;
+          }
+
+          setImported(previous =>
+            previous.map(item => {
+              if (
+                String(item.id) !== id ||
+                item.path !== track.path
+              ) {
+                return item;
+              }
+
+              return {
+                ...item,
+                title: metadata.title || item.title,
+                artist: metadata.artist || item.artist,
+                album: metadata.album || item.album,
+                artwork: metadata.artwork || item.artwork,
+                duration:
+                  Number.isFinite(metadata.duration) &&
+                  metadata.duration > 0
+                    ? metadata.duration
+                    : item.duration,
+                size:
+                  Number.isFinite(metadata.size) &&
+                  metadata.size > 0
+                    ? metadata.size
+                    : item.size,
+                mime: metadata.mime || item.mime,
+                metadataVersion: 1,
+              };
+            }),
+          );
+        } catch (error) {
+          console.warn(
+            "[Aurelia] Imported track enrichment failed",
+            id,
+            error,
+          );
+        }
+      }
+    };
+
+    enrichImports();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [storageReady, imported]);
 
   const importFiles = async () => {
     if (!storageReadyRef.current) {
@@ -1379,6 +1473,8 @@ export default function App() {
             : file.size || 0,
           dateAdded: Date.now() / 1000,
           mime: metadata.mime || file.type || "",
+          metadataVersion:
+            Object.keys(metadata).length > 0 ? 1 : 0,
         });
       }
 
