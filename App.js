@@ -98,7 +98,15 @@ import Icon from "./src/icons";
 
 import LineIcon from "./src/components/LineIcons";
 
+import {
+  EQ_PRESETS,
+  normalizePreset,
+  getPresetLabel,
+  createEqualizerController,
+} from "./src/services/equalizer";
+
 const { KatLibrary, KatExtras } = NativeModules;
+const equalizer = createEqualizerController(KatExtras);
 let skipDirection = 1; // +1 next (slide from right), -1 previous (from left)
 const toast = (msg) => ToastAndroid.show(msg, ToastAndroid.SHORT);
 // ---- Stable (module-level) animated components ----
@@ -153,6 +161,51 @@ export default function App() {
   const playerControlAccent = settings.accentColor
     ? playerAccent
     : "#D8B978";
+
+  const [eqBusy, setEqBusy] = useState(false);
+  const eqBusyRef = useRef(false);
+  const eqRequestRef = useRef(0);
+  const eqRestoreKeyRef = useRef(null);
+
+  const applyEqualizerPreset = async preset => {
+    if (eqBusyRef.current) {
+      toast("Equalizer is updating");
+      return;
+    }
+
+    if (!equalizer.isSupported()) {
+      toast("Equalizer unavailable on this device");
+      return;
+    }
+
+    eqBusyRef.current = true;
+    setEqBusy(true);
+
+    const request = ++eqRequestRef.current;
+
+    try {
+      await equalizer.applyPreset(preset);
+
+      if (request !== eqRequestRef.current) {
+        return;
+      }
+
+      setSettings(previous => ({
+        ...previous,
+        eq: preset,
+      }));
+
+      toast(`EQ: ${getPresetLabel(preset)}`);
+    } catch (error) {
+      console.warn("[Aurelia] Equalizer preset failed", error);
+      toast("Unable to apply equalizer preset");
+    } finally {
+      if (request === eqRequestRef.current) {
+        eqBusyRef.current = false;
+        setEqBusy(false);
+      }
+    }
+  };
 
   const [sort, setSort] = useState("title");
   const [sortAsc, setSortAsc] = useState(true);
@@ -324,6 +377,44 @@ export default function App() {
     [allTracks],
   );
   const current = active ? byId[String(active.id)] || active : null;
+
+  // Restore the preferred preset when playback becomes active.
+  useEffect(() => {
+    if (
+      !storageReady ||
+      !current?.id ||
+      !playing ||
+      !equalizer.isSupported() ||
+      eqBusyRef.current
+    ) {
+      return;
+    }
+
+    const preset = normalizePreset(settings.eq);
+    const key = JSON.stringify([String(current.id), preset]);
+
+    if (eqRestoreKeyRef.current === key) {
+      return;
+    }
+
+    eqRestoreKeyRef.current = key;
+
+    const request = eqRequestRef.current;
+
+    equalizer.applyPreset(preset).catch(error => {
+      if (
+        request === eqRequestRef.current &&
+        eqRestoreKeyRef.current === key
+      ) {
+        eqRestoreKeyRef.current = null;
+      }
+
+      console.warn(
+        "[Aurelia] Equalizer restoration failed",
+        error,
+      );
+    });
+  }, [storageReady, current?.id, playing, settings.eq, eqBusy]);
   // Home-screen widget stays in sync with playback.
   useEffect(() => {
     if (KatExtras && KatExtras.updateWidget) {
@@ -3107,17 +3198,11 @@ export default function App() {
             onPress={() =>
               setMenu({
                 title: "Equalizer preset",
-                items: ["flat", "bass", "vocal", "treble", "live"].map((s) => ({
-                  label: `${settings.eq === s ? "✓ " : ""}${s}`,
-                  onPress: async () => {
-                    setSettings((prev) => ({ ...prev, eq: s }));
-                    try {
-                      await KatExtras.setEqPreset(s);
-                      toast(`EQ: ${s}`);
-                    } catch (e) {
-                      toast("EQ not available on this device");
-                    }
-                  },
+                items: EQ_PRESETS.map(preset => ({
+                  label:
+                    `${normalizePreset(settings.eq) === preset.id ? "✓ " : ""}` +
+                    preset.label,
+                  onPress: () => applyEqualizerPreset(preset.id),
                 })),
               })
             }
@@ -3125,8 +3210,8 @@ export default function App() {
             <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
               Equalizer preset
             </Text>
-            <Text style={{ color: t.dim, textTransform: "capitalize" }}>
-              {settings.eq || "flat"}
+            <Text style={{ color: eqBusy ? t.dim : t.primary }}>
+              {eqBusy ? "Applying..." : getPresetLabel(settings.eq)}
             </Text>
           </Pressable>
           <Text style={[styles.section, { color: t.dim }]}>CAST & WIDGET</Text>
