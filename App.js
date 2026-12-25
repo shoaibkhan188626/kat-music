@@ -1,5 +1,9 @@
 import { STORAGE_KEYS } from "./src/storage/keys";
-import { createAccentTheme } from "./src/theme/colors";
+import {
+  createAccentTheme,
+  readableAccent,
+  alphaColor,
+} from "./src/theme/colors";
 import AccentPicker from "./src/components/AccentPicker";
 import { decodeStoredEntries } from "./src/storage/validation";
 
@@ -138,6 +142,17 @@ export default function App() {
     ),
     [dark, settings.accentColor],
   );
+
+  const playerAccent = useMemo(
+    () => settings.accentColor
+      ? readableAccent(settings.accentColor, PLAYER_SHADE)
+      : BAUHAUS_RED,
+    [settings.accentColor],
+  );
+
+  const playerControlAccent = settings.accentColor
+    ? playerAccent
+    : "#D8B978";
 
   const [sort, setSort] = useState("title");
   const [sortAsc, setSortAsc] = useState(true);
@@ -2795,7 +2810,7 @@ export default function App() {
               ]}
             >
               <BauhausPlayerDial
-                accentColor={settings.accentColor || undefined}
+                accentColor={playerAccent}
                 trackId={current.id}
                 playing={playing}
                 waveform={settings.visualizer !== "off"}
@@ -2817,9 +2832,22 @@ export default function App() {
                 <Pressable
                   onPress={() => setDetails(current)}
                   hitSlop={8}
-                  style={styles.codecBadge}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Audio details: ${extOf(current)}`}
+                  style={[
+                    styles.codecBadge,
+                    {
+                      backgroundColor: alphaColor(playerControlAccent, 0.08),
+                      borderColor: alphaColor(playerControlAccent, 0.38),
+                    },
+                  ]}
                 >
-                  <Text style={styles.codecText}>{extOf(current)}</Text>
+                  <Text style={[
+                    styles.codecText,
+                    { color: playerControlAccent },
+                  ]}>
+                    {extOf(current)}
+                  </Text>
                 </Pressable>
               </View>
             </Animated.View>
@@ -2827,7 +2855,7 @@ export default function App() {
               <GlassButton style={styles.transportBtn} onPress={toggleShuffle}>
                 <LineIcon
                   name="shuffle"
-                  color={shuffled ? "#F2C200" : "#FFFFFF"}
+                  color={shuffled ? playerControlAccent : "#FFFFFF"}
                 />
               </GlassButton>
               <GlassButton
@@ -2859,6 +2887,8 @@ export default function App() {
               </GlassButton>
             </View>
             <BottomNav
+              active={tab}
+              accentColor={playerControlAccent}
               onSelect={(label) => closePlayer(() => selectTab(label))}
               style={styles.playerNav}
             />
@@ -4308,18 +4338,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   playerTitle: {
-    color: "#FFFFFF",
-    fontSize: 34,
-    fontWeight: "300",
-    lineHeight: 42,
+    color: "#F5F2EB",
+    fontSize: 30,
+    fontWeight: "500",
+    letterSpacing: -0.8,
+    lineHeight: 38,
     textAlign: "center",
-    marginTop: 18,
+    marginTop: 20,
     alignSelf: "stretch",
   },
   playerArtist: {
-    color: "#9A9A9E",
-    fontSize: 12,
-    letterSpacing: 4,
+    color: "#B3AFA7",
+    fontSize: 13,
+    letterSpacing: 1.5,
+    fontWeight: "500",
     flexShrink: 1,
   },
   timeRow: {
