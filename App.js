@@ -2198,32 +2198,64 @@ export default function App() {
     }
   });
 
-  const cycleRepeat = async () => {
-    const nextMode =
-      repeat === RepeatMode.Off
-        ? RepeatMode.Queue
-        : repeat === RepeatMode.Queue
-        ? RepeatMode.Track
-        : RepeatMode.Off;
-    await TrackPlayer.setRepeatMode(nextMode);
-    setRepeat(nextMode);
-    toast(
-      nextMode === RepeatMode.Off
-        ? "Repeat off"
-        : nextMode === RepeatMode.Queue
-        ? "Repeat queue"
-        : "Repeat track",
-    );
-  };
+  const cycleRepeat = () =>
+    runPlaybackOperation("repeatMode", async () => {
+      await setupPlayer();
 
-  const cycleSpeed = async () => {
-    const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
-    const nextSpeed =
-      speeds[(speeds.indexOf(settings.speed) + 1) % speeds.length] || 1;
-    setSettings((s) => ({ ...s, speed: nextSpeed }));
-    await TrackPlayer.setRate(nextSpeed).catch(() => {});
-    toast(`Speed ${nextSpeed}×`);
-  };
+      const currentMode = await TrackPlayer.getRepeatMode();
+
+      const nextMode =
+        currentMode === RepeatMode.Off
+          ? RepeatMode.Queue
+          : currentMode === RepeatMode.Queue
+          ? RepeatMode.Track
+          : RepeatMode.Off;
+
+      await TrackPlayer.setRepeatMode(nextMode);
+
+      repeatRef.current = nextMode;
+      setRepeat(nextMode);
+
+      toast(
+        nextMode === RepeatMode.Off
+          ? "Repeat off"
+          : nextMode === RepeatMode.Queue
+          ? "Repeat queue"
+          : "Repeat track",
+      );
+    }).catch(error => {
+      console.warn("[Aurelia] Repeat mode failed", error);
+      toast("Unable to change repeat mode");
+    });
+
+  const cycleSpeed = () =>
+    runPlaybackOperation("playbackSpeed", async () => {
+      await setupPlayer();
+
+      const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
+      const currentRate = await TrackPlayer.getRate();
+
+      const index = speeds.findIndex(
+        speed => Math.abs(speed - currentRate) < 0.01,
+      );
+
+      const nextSpeed =
+        index < 0
+          ? 1
+          : speeds[(index + 1) % speeds.length];
+
+      await TrackPlayer.setRate(nextSpeed);
+
+      setSettings(previous => ({
+        ...previous,
+        speed: nextSpeed,
+      }));
+
+      toast(`Speed ${nextSpeed}×`);
+    }).catch(error => {
+      console.warn("[Aurelia] Playback speed failed", error);
+      toast("Unable to change playback speed");
+    });
 
   const stats = useMemo(() => {
     const totalPlays = Object.values(counts).reduce((a, b) => a + b, 0);
