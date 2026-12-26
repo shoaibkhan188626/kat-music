@@ -100,6 +100,8 @@ import { ArtworkImage } from "./src/components/ArtworkComponents";
 import MiniProgress from "./src/components/MiniProgress";
 
 import TrackRow from "./src/components/TrackRow";
+import QueueRow from "./src/components/QueueRow";
+import AnimatedGradientBackground from "./src/components/AnimatedGradientBackground";
 import useStableEvent from "./src/hooks/useStableEvent";
 import { selectCollection } from "./src/features/library/collectionSelector";
 
@@ -222,6 +224,7 @@ export default function App() {
     eq: "flat",
     customEq: null,
     accentColor: null,
+    gradientBackground: true,
   });
 
   const t = useMemo(
@@ -502,6 +505,7 @@ export default function App() {
   const [sortAsc, setSortAsc] = useState(true);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [playerQueueOpen, setPlayerQueueOpen] = useState(false);
+  const [queueDragging, setQueueDragging] = useState(false);
 
   useEffect(() => {
     if (!playerOpen) {
@@ -697,6 +701,36 @@ export default function App() {
     [allTracks],
   );
   const current = active ? byId[String(active.id)] || active : null;
+  const [artworkPalette, setArtworkPalette] = useState(null);
+  const [animatedAccent, setAnimatedAccent] = useState(BAUHAUS_RED);
+  const accentFromRef = useRef(BAUHAUS_RED);
+  useEffect(() => {
+    let alive = true;
+    let timer = null;
+    const uri = current ? current.artwork : null;
+    if (!uri || !KatExtras || !KatExtras.palette) return undefined;
+    KatExtras.palette(uri).then((pal) => {
+      if (!alive || !pal) return;
+      setArtworkPalette(pal);
+      if (!settings.accentColor && pal.mid) {
+        const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+        const raw = hex(pal.mid); const mx = Math.max(...raw, 1); const boost = (v) => Math.min(255, Math.round(v / mx * 235));
+        const from = hex(accentFromRef.current);
+        const to = raw.map(boost);
+        const start = Date.now();
+        timer = setInterval(() => {
+          const k = Math.min(1, (Date.now() - start) / 900);
+          const c = from.map((v, i) => Math.round(v + (to[i] - v) * k));
+          const next = "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+          accentFromRef.current = next;
+          setAnimatedAccent(next);
+          if (k >= 1) clearInterval(timer);
+        }, 50);
+      }
+    }).catch(() => {});
+    return () => { alive = false; if (timer) clearInterval(timer); };
+  }, [current && current.id, settings.accentColor]);
+
 
   const favouriteIds = useMemo(
     () => new Set(favs),
@@ -3170,68 +3204,34 @@ export default function App() {
             />
           }
           renderItem={({ item, index }) => (
-            <View>
-              <TrackRow {...rowProps(item, index, qTracks)} />
-              <View style={styles.queueActions}>
-                <Pressable
-                  onPress={() => runPlaybackOperation("queueEdit", async () => {
-                    const resolved = await resolveQueueIndex(item.id);
+            <QueueRow
+              track={item}
+              index={index}
+              list={qTracks}
+              t={t}
+              isCurrent={!!current && String(current.id) === String(item.id)}
+              isFav={favouriteIds.has(String(item.id))}
+              compact={settings.compact}
+              onDragState={setQueueDragging}
+              onSkip={(track) => handleRowPlay(qTracks, track)}
 
-                    if (resolved.index > 0) {
-                      await TrackPlayer.move(
-                        resolved.index,
-                        resolved.index - 1,
-                      );
-
-                      await refreshQueue();
-                    }
-                  }).catch(() => toast("Queue operation failed"))}
-                >
-                  <Text style={{ color: t.dim }}>Move up</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => runPlaybackOperation("queueEdit", async () => {
-                    const resolved = await resolveQueueIndex(item.id);
-
-                    if (resolved.index < resolved.queue.length - 1) {
-                      await TrackPlayer.move(
-                        resolved.index,
-                        resolved.index + 1,
-                      );
-
-                      await refreshQueue();
-                    }
-                  }).catch(() => toast("Queue operation failed"))}
-                >
-                  <Text style={{ color: t.dim }}>Move down</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => runPlaybackOperation("queueEdit", async () => {
-                    const resolved = await resolveQueueIndex(item.id);
-                    const removed = resolved.queue[resolved.index];
-
-                    await TrackPlayer.remove(resolved.index);
-                    await refreshQueue();
-
-                    const entry = {
-                      track: removed,
-                      index: resolved.index,
-                      expiresAt: Date.now() + 5000,
-                    };
-
-                    setUndo(entry);
-
-                    setTimeout(() => {
-                      if (undoRef.current === entry) {
-                        setUndo(null);
-                      }
-                    }, 5000);
-                  }).catch(() => toast("Queue operation failed"))}
-                >
-                  <Text style={{ color: DESTRUCTIVE }}>Remove</Text>
-                </Pressable>
-              </View>
-            </View>
+              onRemove={(track) => runPlaybackOperation("queueEdit", async () => {
+                const r = await resolveQueueIndex(track.id);
+                if (r.index < 0) return;
+                const removed = r.queue[r.index];
+                await TrackPlayer.remove(r.index);
+                await refreshQueue();
+                const entry = {track: removed, index: r.index, expiresAt: Date.now() + 5000};
+                setUndo(entry);
+                setTimeout(() => { if (undoRef.current === entry) setUndo(null); }, 5000);
+              }).catch(() => toast("Queue operation failed"))}
+              onReorder={(track, to) => runPlaybackOperation("queueEdit", async () => {
+                const r = await resolveQueueIndex(track.id);
+                if (r.index < 0) return;
+                const target = Math.max(0, Math.min(r.queue.length - 1, to));
+                if (target !== r.index) { await TrackPlayer.move(r.index, target); await refreshQueue(); }
+              }).catch(() => toast("Queue operation failed"))}
+            />
           )}
         />
       );
@@ -3572,6 +3572,10 @@ export default function App() {
             ]}
             {...playerTouchHandlers}
           >
+            <AnimatedGradientBackground
+              palette={artworkPalette}
+              enabled={settings.gradientBackground !== false}
+            />
             <View style={styles.playerTop}>
               <GlassButton
                 style={styles.glassBtn}
@@ -3595,7 +3599,7 @@ export default function App() {
               ]}
             >
               <BauhausPlayerDial
-                accentColor={playerAccent}
+                accentColor={settings.accentColor ? playerAccent : animatedAccent}
                 trackId={current.id}
                 playing={playing}
                 waveform={settings.visualizer !== "off"}
@@ -3708,72 +3712,50 @@ export default function App() {
               </View>
               <FlatList
                 data={queue}
+                scrollEnabled={!queueDragging}
                 keyExtractor={(item, index) => String(item.id ?? index)}
                 initialScrollIndex={Math.max(
                   0,
                   queue.findIndex((q) => String(q.id) === String(current.id)),
                 )}
-                getItemLayout={(_, index) => ({
-                  length: 56,
-                  offset: 56 * index,
-                  index,
-                })}
-                renderItem={({ item, index }) => {
-                  const active = String(item.id) === String(current.id);
-                  return (
-                    <Pressable
-                      style={styles.queueRow}
-                      onPress={() =>
-                        runPlaybackOperation("skip", async () => {
-                          await TrackPlayer.skip(index);
-                          if (playing) {
-                            await TrackPlayer.play().catch(() => {});
-                          }
-                        })
-                      }
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.queueRowTitle,
-                          active && styles.queueRowActive,
-                        ]}
-                      >
-                        {item.title}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.queueRowArtist}>
-                        {item.artist || ""}
-                      </Text>
-                      {!active && (
-                        <View style={styles.queueRowActions}>
-                          <Pressable hitSlop={8} accessibilityLabel="Move up" onPress={() => runPlaybackOperation("queueEdit", async () => {
-                            const r = await resolveQueueIndex(item.id);
-                            if (r.index > 0) { await TrackPlayer.move(r.index, r.index - 1); await refreshQueue(); }
-                          }).catch(() => toast("Queue operation failed"))}>
-                            <Text style={styles.queueAction}>↑</Text>
-                          </Pressable>
-                          <Pressable hitSlop={8} accessibilityLabel="Move down" onPress={() => runPlaybackOperation("queueEdit", async () => {
-                            const r = await resolveQueueIndex(item.id);
-                            if (r.index < r.queue.length - 1) { await TrackPlayer.move(r.index, r.index + 1); await refreshQueue(); }
-                          }).catch(() => toast("Queue operation failed"))}>
-                            <Text style={styles.queueAction}>↓</Text>
-                          </Pressable>
-                          <Pressable hitSlop={8} accessibilityLabel="Remove from queue" onPress={() => runPlaybackOperation("queueEdit", async () => {
-                            const r = await resolveQueueIndex(item.id);
-                            const removed = r.queue[r.index];
-                            await TrackPlayer.remove(r.index);
-                            await refreshQueue();
-                            const entry = {track: removed, index: r.index, expiresAt: Date.now() + 5000};
-                            setUndo(entry);
-                            setTimeout(() => { if (undoRef.current === entry) { setUndo(null); } }, 5000);
-                          }).catch(() => toast("Queue operation failed"))}>
-                            <Text style={[styles.queueAction, {color: DESTRUCTIVE}]}>✕</Text>
-                          </Pressable>
-                        </View>
-                      )}
-                    </Pressable>
-                  );
+                getItemLayout={(_, index) => {
+                  const len = settings.compact ? 63 : 75;
+                  return {length: len, offset: len * index, index};
                 }}
+                renderItem={({ item, index }) => (
+                  <QueueRow
+                    track={item}
+                    index={index}
+                    list={queue}
+                    t={t}
+                    isCurrent={String(item.id) === String(current.id)}
+                    isFav={favouriteIds.has(String(item.id))}
+                    compact={settings.compact}
+                    onDragState={setQueueDragging}
+                    onSkip={(track, idx) => runPlaybackOperation("skip", async () => {
+                      const r = await resolveQueueIndex(track.id);
+                      await TrackPlayer.skip(r.index >= 0 ? r.index : idx);
+                      if (playing) await TrackPlayer.play().catch(() => {});
+                    }).catch(() => toast("Queue operation failed"))}
+
+                    onRemove={(track) => runPlaybackOperation("queueEdit", async () => {
+                      const r = await resolveQueueIndex(track.id);
+                      if (r.index < 0) return;
+                      const removed = r.queue[r.index];
+                      await TrackPlayer.remove(r.index);
+                      await refreshQueue();
+                      const entry = {track: removed, index: r.index, expiresAt: Date.now() + 5000};
+                      setUndo(entry);
+                      setTimeout(() => { if (undoRef.current === entry) setUndo(null); }, 5000);
+                    }).catch(() => toast("Queue operation failed"))}
+                    onReorder={(track, to) => runPlaybackOperation("queueEdit", async () => {
+                      const r = await resolveQueueIndex(track.id);
+                      if (r.index < 0) return;
+                      const target = Math.max(0, Math.min(r.queue.length - 1, to));
+                      if (target !== r.index) { await TrackPlayer.move(r.index, target); await refreshQueue(); }
+                    }).catch(() => toast("Queue operation failed"))}
+                  />
+                )}
               />
             </View>
           )}
@@ -3954,6 +3936,12 @@ export default function App() {
             label="Compact rows"
             value={settings.compact}
             onChange={(v) => setSettings((s) => ({ ...s, compact: v }))}
+          />
+          <SettingRow
+            label="Animated gradient"
+            sub="Artwork colours drift behind the player"
+            value={settings.gradientBackground !== false}
+            onChange={(v) => setSettings((s) => ({ ...s, gradientBackground: v }))}
           />
           <Text style={[styles.section, { color: t.dim }]}>PLAYBACK</Text>
           <SettingRow

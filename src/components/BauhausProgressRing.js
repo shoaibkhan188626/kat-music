@@ -50,7 +50,7 @@ const BauhausProgressRing = React.memo(({
       const major = i % 5 === 0;
       const a = (i / tickCount) * Math.PI * 2 - Math.PI / 2;
       // Ticks sit just inside the progress arc.
-      const r1 = ringR - (major ? 13 : 9);
+      const r1 = ringR - (major ? 17 : 12);
       const r2 = ringR - 1;
       lines.push(
         <Line
@@ -60,7 +60,7 @@ const BauhausProgressRing = React.memo(({
           x2={center + Math.cos(a) * r2}
           y2={center + Math.sin(a) * r2}
           stroke="#FFFFFF"
-          strokeWidth={major ? 1.6 : 1}
+          strokeWidth={major ? 2.2 : 1.4}
           opacity={major ? 0.95 : 0.55}
         />,
       );

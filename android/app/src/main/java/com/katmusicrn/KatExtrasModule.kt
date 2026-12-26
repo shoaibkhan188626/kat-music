@@ -81,9 +81,15 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
         thread {
             try {
                 if (uri.isNullOrEmpty()) { promise.resolve(null); return@thread }
-                val bitmap = react.contentResolver.openInputStream(Uri.parse(uri))?.use {
-                    BitmapFactory.decodeStream(it)
-                } ?: run { promise.resolve(null); return@thread }
+                val bitmap = try {
+                    when {
+                        uri.startsWith("content://") || uri.startsWith("file://") ->
+                            react.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+                        uri.startsWith("http") ->
+                            java.net.URL(uri).openStream().use { BitmapFactory.decodeStream(it) }
+                        else -> BitmapFactory.decodeFile(uri)
+                    }
+                } catch (e: Exception) { null } ?: run { promise.resolve(null); return@thread }
                 val small = Bitmap.createScaledBitmap(bitmap, 24, 24, true)
                 fun avg(y0: Int, y1: Int): String {
                     var r = 0L; var g = 0L; var b = 0L; var n = 0L

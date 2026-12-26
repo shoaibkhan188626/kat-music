@@ -33,6 +33,8 @@ const TrackRow = React.memo(({
   rightLabel,
   onPress,
   onMenu,
+  onLongPress,
+  variant,
 }) => (
   <View style={[
     styles.row,
@@ -53,7 +55,8 @@ const TrackRow = React.memo(({
       }
       accessibilityHint="Play this track"
       onPress={() => onPress(list, track)}
-      onLongPress={() => onMenu(track, list)}
+      onLongPress={() => (onLongPress ? onLongPress(track, list) : onMenu(track, list))}
+      delayLongPress={350}
       style={({ pressed }) => [
         styles.mainAction,
         {
@@ -65,7 +68,7 @@ const TrackRow = React.memo(({
         },
       ]}
     >
-      <Text style={[
+      {variant !== "queue" && (<Text style={[
         styles.rowNum,
         {
           color: isCurrent
@@ -74,7 +77,7 @@ const TrackRow = React.memo(({
         },
       ]}>
         {String(index + 1).padStart(2, "0")}
-      </Text>
+      </Text>)}
 
       <ArtworkImage
         uri={track.artwork}
@@ -110,11 +113,13 @@ const TrackRow = React.memo(({
           ]}
         >
           {track.artist || "Unknown artist"}
-          {track.album ? ` \u2022 ${track.album}` : ""}
+          {variant === "queue"
+            ? ` \u2022 ${fmt(track.duration)}`
+            : track.album ? ` \u2022 ${track.album}` : ""}
         </Text>
       </View>
 
-      {isFav && (
+      {variant !== "queue" && isFav && (
         <Icon
           name="heart"
           size={16}
@@ -122,7 +127,7 @@ const TrackRow = React.memo(({
         />
       )}
 
-      <Text
+      {variant !== "queue" && (<Text
         numberOfLines={1}
         style={[
           styles.rowDur,
@@ -130,7 +135,7 @@ const TrackRow = React.memo(({
         ]}
       >
         {rightLabel || fmt(track.duration)}
-      </Text>
+      </Text>)}
     </Pressable>
 
     <Pressable
@@ -146,11 +151,11 @@ const TrackRow = React.memo(({
         },
       ]}
     >
-      <Icon
-        name="dots"
-        size={20}
-        color={t.dim}
-      />
+      {variant === "queue" ? (
+        <Text style={{color: t.dim, fontSize: 20, fontWeight: "300"}}>{"\u2261"}</Text>
+      ) : (
+        <Icon name="dots" size={20} color={t.dim} />
+      )}
     </Pressable>
   </View>
 ));

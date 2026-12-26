@@ -203,12 +203,13 @@ const ProgressSection = React.memo(({accent, scrubRatio, durationFallback, playi
   return (
     <>
       <View style={{width: DIAL_SIZE, height: DIAL_SIZE}}>
+        {/* Hands behind artwork: rendered first, ring/ticks/art above */}
+        <BauhausClockHands size={DIAL_SIZE} />
         <BauhausProgressRing size={DIAL_SIZE} ratio={ratio} accent={accent}>
           <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
             <BauhausArtwork uri={artworkUri} size={artSize} />
           </Pressable>
         </BauhausProgressRing>
-        <BauhausClockHands size={DIAL_SIZE} />
       </View>
       <View style={styles.timeRow}>
         <PlayerWaveform playing={playing} enabled={waveform} />

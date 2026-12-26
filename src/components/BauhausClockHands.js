@@ -63,9 +63,9 @@ const BauhausClockHands = React.memo(({size}) => {
 
   return (
     <View pointerEvents="none" style={[styles.wrap, {width: size, height: size}]}>
-      {hand(hour, size * 0.26, 5, 'rgba(255,255,255,0.92)')}
-      {hand(minute, size * 0.38, 3.5, 'rgba(255,255,255,0.92)')}
-      {hand(second, size * 0.42, 1.5, '#D0021B')}
+      {hand(hour, size * 0.445, 5, 'rgba(255,255,255,0.92)')}
+      {hand(minute, size * 0.47, 3.5, 'rgba(255,255,255,0.92)')}
+      {hand(second, size * 0.485, 1.5, '#D0021B')}
       <View style={[styles.pivot, {left: size / 2 - 4, top: size / 2 - 4}]} />
     </View>
   );
