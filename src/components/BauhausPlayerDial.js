@@ -214,7 +214,7 @@ const ProgressSection = React.memo(({accent, scrubRatio, durationFallback, playi
       <View style={styles.timeRow}>
         <PlayerWaveform playing={playing} enabled={waveform} />
       </View>
-      <LinearSeekBar ratio={ratio} duration={dur} accent={accent} onSeek={onSeek} />
+      <LinearSeekBar ratio={ratio} duration={dur} accent="#E10600" onSeek={onSeek} />
     </>
   );
 });

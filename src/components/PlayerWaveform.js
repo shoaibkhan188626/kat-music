@@ -1,11 +1,11 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useMemo, useRef} from 'react';
 import {Animated, NativeEventEmitter, NativeModules, PermissionsAndroid, StyleSheet, View} from 'react-native';
-import {shouldApplyFft, lineOffset, peakIndex, segmentAngle, segmentScale, smoothPoints} from './waveformMath';
+import {shouldApplyFft, lineOffset, peakIndex, smoothPoints} from './waveformMath';
 
 const {KatVisualizer} = NativeModules;
 const BANDS = 31;
-const POINTS = 61;
-const WIDTH = 248;
+const POINTS = 41;
+const WIDTH = 330;
 const STEP = WIDTH / (POINTS - 1);
 
 // ONE continuous oscilloscope line, centred under the dial (Shoaib,
@@ -17,9 +17,34 @@ const STEP = WIDTH / (POINTS - 1);
 // No dynamic SVG (AUR-P0-001), no per-event Animated.timing (D07):
 // FFT coalesced to ~12.5Hz, setValue only, cleanup on unmount.
 const PlayerWaveform = React.memo(({playing, enabled}) => {
-  const segY = useRef(Array.from({length: POINTS - 1}, () => new Animated.Value(0))).current;
-  const segA = useRef(Array.from({length: POINTS - 1}, () => new Animated.Value(0))).current;
-  const segS = useRef(Array.from({length: POINTS - 1}, () => new Animated.Value(segmentScale(0, STEP)))).current;
+  // One Animated.Value per trace point; segment angle/scale and the
+  // reflection hairlines are derived by interpolation, so each FFT apply
+  // is POINTS setValue calls, not ~4x that (JS-thread cost, 2026-12-26).
+  const ptVals = useRef(Array.from({length: POINTS}, () => new Animated.Value(0))).current;
+  const segments = useMemo(() => Array.from({length: POINTS - 1}, (_, i) => {
+    const dy = Animated.subtract(ptVals[i + 1], ptVals[i]);
+    return {
+      y: Animated.divide(Animated.add(ptVals[i], ptVals[i + 1]), 2),
+      rotate: dy.interpolate({
+        inputRange: [-18, 18], outputRange: ['-65deg', '65deg'],
+        extrapolate: 'clamp',
+      }),
+      scaleX: dy.interpolate({
+        inputRange: [-18, 0, 18], outputRange: [2.5, 1.15, 2.5],
+        extrapolate: 'clamp',
+      }),
+    };
+  }), [ptVals]);
+  const reflections = useMemo(() => Array.from(
+    {length: Math.ceil(POINTS / 2)}, (_, i) => ({
+      y: ptVals[i * 2],
+      scaleY: ptVals[i * 2].interpolate({
+        inputRange: [-18, 0], outputRange: [1, 0], extrapolate: 'clamp',
+      }),
+      opacity: ptVals[i * 2].interpolate({
+        inputRange: [-18, 0], outputRange: [0.55, 0.05], extrapolate: 'clamp',
+      }),
+    })), [ptVals]);
   const dotX = useRef(new Animated.Value(WIDTH / 2)).current;
   const dotY = useRef(new Animated.Value(0)).current;
   const offsetsRef = useRef(Array.from({length: BANDS}, () => 0));
@@ -27,9 +52,7 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
   useEffect(() => {
     const settle = () => {
       offsetsRef.current = Array.from({length: BANDS}, () => 0);
-      segY.forEach(v => v.setValue(0));
-      segA.forEach(v => v.setValue(0));
-      segS.forEach(v => v.setValue(segmentScale(0, STEP)));
+      ptVals.forEach(v => v.setValue(0));
       dotX.setValue(WIDTH / 2);
       dotY.setValue(0);
     };
@@ -45,11 +68,8 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
         offsetsRef.current[i] = lineOffset(offsetsRef.current[i], bands[i] || 0);
       }
       const pts = smoothPoints(offsetsRef.current, POINTS);
-      for (let i = 0; i < POINTS - 1; i++) {
-        const dy = pts[i + 1] - pts[i];
-        segY[i].setValue((pts[i] + pts[i + 1]) / 2);
-        segA[i].setValue(segmentAngle(dy, STEP));
-        segS[i].setValue(segmentScale(dy, STEP));
+      for (let i = 0; i < POINTS; i++) {
+        ptVals[i].setValue(pts[i]);
       }
       const peak = peakIndex(offsetsRef.current);
       dotX.setValue((peak / (BANDS - 1)) * WIDTH);
@@ -90,26 +110,34 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
       if (flushTimer) { clearTimeout(flushTimer); }
       pendingBands = null;
       if (sub) { sub.remove(); }
-      segY.forEach(v => v.stopAnimation());
-      segA.forEach(v => v.stopAnimation());
-      segS.forEach(v => v.stopAnimation());
+      ptVals.forEach(v => v.stopAnimation());
       dotX.stopAnimation();
       dotY.stopAnimation();
       try { KatVisualizer.stop(); } catch (e) {}
     };
-  }, [playing, enabled, segY, segA, segS, dotX, dotY]);
+  }, [playing, enabled, ptVals, dotX, dotY]);
 
   return (
     <View style={styles.wrap} pointerEvents="none">
-      {segY.map((v, i) => (
+      {reflections.map((r, i) => (
+        <Animated.View
+          key={`r${i}`}
+          style={[styles.reflection, {
+            left: i * STEP * 2,
+            opacity: r.opacity,
+            transform: [{translateY: r.y}, {scaleY: r.scaleY}],
+          }]}
+        />
+      ))}
+      {segments.map((seg, i) => (
         <Animated.View
           key={i}
           style={[styles.segment, {
             left: i * STEP,
             transform: [
-              {translateY: v},
-              {rotate: segA[i].interpolate({inputRange: [-90, 90], outputRange: ['-90deg', '90deg']})},
-              {scaleX: segS[i]},
+              {translateY: seg.y},
+              {rotate: seg.rotate},
+              {scaleX: seg.scaleX},
             ],
           }]}
         />
@@ -120,9 +148,13 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
 });
 
 const styles = StyleSheet.create({
-  wrap: {height: 48, width: WIDTH, alignSelf: 'center', justifyContent: 'center'},
-  segment: {position: 'absolute', top: 22.75, width: STEP, height: 2.5, borderRadius: 1.25, backgroundColor: '#FFFFFF'},
-  dot: {position: 'absolute', left: -3, top: 20, width: 7, height: 7, borderRadius: 4, backgroundColor: '#D0021B'},
+  wrap: {height: 60, width: WIDTH, alignSelf: 'center', justifyContent: 'center'},
+  segment: {position: 'absolute', top: 24.75, width: STEP, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF'},
+  reflection: {
+    position: 'absolute', top: 27, width: 1, height: 30,
+    backgroundColor: '#FFFFFF', transformOrigin: 'top',
+  },
+  dot: {position: 'absolute', left: -3, top: 22.5, width: 7, height: 7, borderRadius: 4, backgroundColor: '#E10600'},
 });
 
 export default PlayerWaveform;

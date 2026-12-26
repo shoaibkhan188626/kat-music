@@ -1,6 +1,7 @@
-import React from "react";
+import React, {useEffect, useRef} from "react";
 
 import {
+  Animated,
   Pressable,
   Text,
   View,
@@ -22,6 +23,41 @@ import {
   trackAccessibilityLabel,
 } from "../utils/accessibility";
 
+// Animated equaliser bars overlaid on the current queue row artwork.
+const EqBars = ({playing}) => {
+  const bars = useRef([0, 1, 2].map(() => new Animated.Value(0.3))).current;
+  useEffect(() => {
+    if (!playing) {
+      bars.forEach((b) => b.setValue(0.3));
+      return undefined;
+    }
+    const loops = bars.map((b, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(b, {
+            toValue: 1, duration: 320 + i * 140, useNativeDriver: true,
+          }),
+          Animated.timing(b, {
+            toValue: 0.25, duration: 320 + i * 140, useNativeDriver: true,
+          }),
+        ]),
+      ),
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [playing, bars]);
+  return (
+    <View style={styles.eqWrap} pointerEvents="none">
+      {bars.map((b, i) => (
+        <Animated.View
+          key={i}
+          style={[styles.eqBar, {transform: [{scaleY: b}]}]}
+        />
+      ))}
+    </View>
+  );
+};
+
 const TrackRow = React.memo(({
   track,
   index,
@@ -33,6 +69,7 @@ const TrackRow = React.memo(({
   rightLabel,
   onPress,
   onMenu,
+  isPlaying,
   onLongPress,
   variant,
 }) => (
@@ -79,13 +116,16 @@ const TrackRow = React.memo(({
         {String(index + 1).padStart(2, "0")}
       </Text>)}
 
-      <ArtworkImage
-        uri={track.artwork}
-        style={styles.thumb}
-        iconSize={22}
-        fallbackBg={t.card2}
-        iconColor={t.dim}
-      />
+      <View style={{position: "relative"}}>
+        <ArtworkImage
+          uri={track.artwork}
+          style={variant === "queue" ? styles.thumbQueue : styles.thumb}
+          iconSize={22}
+          fallbackBg={t.card2}
+          iconColor={t.dim}
+        />
+        {variant === "queue" && isCurrent && <EqBars playing={!!isPlaying} />}
+      </View>
 
       <View style={{
         flex: 1,
@@ -195,6 +235,22 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 9,
+  },
+  thumbQueue: {
+    width: 56,
+    height: 56,
+    borderRadius: 6,
+  },
+  eqWrap: {
+    position: "absolute", left: 0, right: 0, bottom: 0, height: 22,
+    flexDirection: "row", alignItems: "flex-end", justifyContent: "center",
+    gap: 3, paddingBottom: 5,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderBottomLeftRadius: 6, borderBottomRightRadius: 6,
+  },
+  eqBar: {
+    width: 3, height: 14, borderRadius: 1.5, backgroundColor: "#FFFFFF",
+    transformOrigin: "bottom",
   },
   rowTitle: {
     fontSize: 15,

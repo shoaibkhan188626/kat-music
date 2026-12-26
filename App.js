@@ -65,9 +65,9 @@ import {
   isPlaybackBusy,
 } from "./src/services/playbackCoordinator";
 
-import { fmt, fmtSize, fmtDur, extOf, isLossless } from "./src/utils/formatters";
+import { fmt, fmtSize, fmtDur, extOf, isLossless, formatBadge, qualityTier } from "./src/utils/formatters";
 
-import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, THEMES } from "./src/theme/tokens";
+import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, DIAL_SIZE, THEMES } from "./src/theme/tokens";
 
 import { setupPlayer } from "./src/services/playerSetup";
 
@@ -95,13 +95,14 @@ import {
   analyticsStore,
 } from "./src/services/analyticsStore";
 
-import { ArtworkImage } from "./src/components/ArtworkComponents";
+import { ArtworkImage, BauhausArtwork } from "./src/components/ArtworkComponents";
 
 import MiniProgress from "./src/components/MiniProgress";
 
 import TrackRow from "./src/components/TrackRow";
 import QueueRow from "./src/components/QueueRow";
 import AnimatedGradientBackground from "./src/components/AnimatedGradientBackground";
+import SplashKnot from "./src/components/SplashKnot";
 import useStableEvent from "./src/hooks/useStableEvent";
 import { selectCollection } from "./src/features/library/collectionSelector";
 
@@ -161,7 +162,7 @@ import Icon from "./src/icons";
 
 
 
-import LineIcon from "./src/components/LineIcons";
+import LineIcon, { HopDots } from "./src/components/LineIcons";
 
 import {
   EQ_PRESETS,
@@ -506,6 +507,13 @@ export default function App() {
   const [playerOpen, setPlayerOpen] = useState(false);
   const [playerQueueOpen, setPlayerQueueOpen] = useState(false);
   const [queueDragging, setQueueDragging] = useState(false);
+  const [dragSlot, setDragSlot] = useState(null);
+  const [carouselPreview, setCarouselPreview] = useState(null);
+  const [dotsHop, setDotsHop] = useState(0);
+  const favPop = useRef(new Animated.Value(0)).current;
+  const miniSlide = useRef(new Animated.Value(80)).current;
+  const carouselPreviewRef = useRef(null);
+  const suppressSlideRef = useRef(false);
 
   useEffect(() => {
     if (!playerOpen) {
@@ -513,6 +521,79 @@ export default function App() {
     }
   }, [playerOpen]);
   const playerDragY = useRef(new Animated.Value(0)).current;
+  // Queue sheet: own slide-up over the player; swipe-down on its header
+  // (grab pill / mini strip / title row) drags it closed, YT-style.
+  const queueSheetY = useRef(new Animated.Value(PLAYER_H)).current;
+  const openQueueSheet = useCallback(() => {
+    queueSheetY.setValue(PLAYER_H);
+    setPlayerQueueOpen(true);
+    requestAnimationFrame(() => {
+      Animated.timing(queueSheetY, {
+        toValue: 0, duration: 300,
+        easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      }).start();
+    });
+  }, [queueSheetY]);
+  const closeQueueSheet = useCallback(() => {
+    Animated.timing(queueSheetY, {
+      toValue: PLAYER_H, duration: 260,
+      easing: Easing.in(Easing.cubic), useNativeDriver: true,
+    }).start(({finished}) => { if (finished) setPlayerQueueOpen(false); });
+  }, [queueSheetY]);
+  // Swipe-down-to-close via touch observation on the sheet header
+  // (PanResponder capture proved unreliable against header Pressables).
+  const queueHeaderTouchRef = useRef(null);
+  const queueHeaderHandlers = {
+    onTouchStart: (e) => {
+      queueHeaderTouchRef.current = {y: e.nativeEvent.pageY, dy: 0};
+    },
+    onTouchMove: (e) => {
+      const start = queueHeaderTouchRef.current;
+      if (!start) return;
+      start.dy = Math.max(0, e.nativeEvent.pageY - start.y);
+      if (start.dy > 4) queueSheetY.setValue(start.dy);
+    },
+    onTouchEnd: () => {
+      const start = queueHeaderTouchRef.current;
+      queueHeaderTouchRef.current = null;
+      if (!start) return;
+      if (start.dy > 90) {
+        closeQueueSheet();
+      } else if (start.dy > 4) {
+        Animated.spring(queueSheetY, {
+          toValue: 0, useNativeDriver: true, speed: 22, bounciness: 3,
+        }).start();
+      }
+    },
+    onTouchCancel: () => {
+      queueHeaderTouchRef.current = null;
+      Animated.spring(queueSheetY, {
+        toValue: 0, useNativeDriver: true, speed: 22, bounciness: 3,
+      }).start();
+    },
+  };
+  const queueSheetPan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) =>
+      g.dy > 10 && g.dy > Math.abs(g.dx) * 1.2,
+    onPanResponderMove: (_, g) => queueSheetY.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 90 || g.vy > 0.6) {
+        Animated.timing(queueSheetY, {
+          toValue: PLAYER_H, duration: 220,
+          easing: Easing.in(Easing.cubic), useNativeDriver: true,
+        }).start(({finished}) => { if (finished) setPlayerQueueOpen(false); });
+      } else {
+        Animated.spring(queueSheetY, {
+          toValue: 0, useNativeDriver: true, speed: 22, bounciness: 3,
+        }).start();
+      }
+    },
+    onPanResponderTerminate: () => {
+      Animated.spring(queueSheetY, {
+        toValue: 0, useNativeDriver: true, speed: 22, bounciness: 3,
+      }).start();
+    },
+  })).current;
   const playerDragX = useRef(new Animated.Value(0)).current;
   const playerAxisRef = useRef(null);
   // Own native-driver slide over a transparent modal: the stock Modal
@@ -642,6 +723,19 @@ export default function App() {
     return () => lyricsRequestRef.current.cancel();
   }, []);
   const [showSettings, setShowSettings] = useState(false);
+  const settingsScrollRef = useRef(null);
+  const studioYRef = useRef(0);
+  const openSettingsAt = (section) => {
+    setShowSettings(true);
+    setTimeout(() => {
+      if (settingsScrollRef.current) {
+        settingsScrollRef.current.scrollTo({
+          y: section === "studio" ? Math.max(0, studioYRef.current - 12) : 0,
+          animated: false,
+        });
+      }
+    }, 350);
+  };
   const [showStats, setShowStats] = useState(false);
   const [undo, setUndoState] = useState(null);
   const undoRef = useRef(null);
@@ -701,6 +795,15 @@ export default function App() {
     [allTracks],
   );
   const current = active ? byId[String(active.id)] || active : null;
+  useEffect(() => {
+    if (current && !playerOpen) {
+      miniSlide.setValue(80);
+      Animated.spring(miniSlide, {
+        toValue: 0, useNativeDriver: true, speed: 18, bounciness: 4,
+      }).start();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!current, playerOpen]);
   const [artworkPalette, setArtworkPalette] = useState(null);
   const [animatedAccent, setAnimatedAccent] = useState(BAUHAUS_RED);
   const accentFromRef = useRef(BAUHAUS_RED);
@@ -926,6 +1029,13 @@ export default function App() {
     }
     const dir = skipDirection;
     skipDirection = 1;
+    if (suppressSlideRef.current) {
+      // Carousel swipe already slid the artwork into place.
+      suppressSlideRef.current = false;
+      trackSlideX.setValue(0);
+      trackFade.setValue(1);
+      return;
+    }
     trackSlideX.setValue(72 * dir);
     trackFade.setValue(0.25);
     Animated.parallel([
@@ -3323,7 +3433,10 @@ export default function App() {
   const playerTouchHandlers = {
     onTouchStart: (e) => {
       const t = e.nativeEvent;
-      playerTouchRef.current = {x: t.pageX, y: t.pageY, axis: null};
+      playerTouchRef.current = {
+        x: t.pageX, y: t.pageY, axis: null,
+        lastX: t.pageX, lastT: Date.now(), vx: 0,
+      };
       playerAxisRef.current = null;
     },
     onTouchMove: (e) => {
@@ -3347,10 +3460,40 @@ export default function App() {
         playerDragY.setValue(y);
         playerDragX.setValue(0);
       } else {
-        const x = Math.sign(dx) * Math.max(0, Math.abs(dx) - 12);
-        playerDragX.setValue(Math.max(-90, Math.min(90, x * 0.55)));
+        // Artwork carousel: 1:1 finger-following, prev/next artwork peeks
+        // in from the edge, title + gradient preview past the threshold.
+        const now = Date.now();
+        if (now > start.lastT) {
+          start.vx = (e.nativeEvent.pageX - start.lastX) / (now - start.lastT);
+          start.lastX = e.nativeEvent.pageX;
+          start.lastT = now;
+        }
+        const seekBand = start.y > PLAYER_H * 0.55 && start.y < PLAYER_H * 0.64;
+        if (seekBand || playerQueueOpen) { return; }
+        const qIdx = queue.findIndex((q) => current && String(q.id) === String(current.id));
+        const wrap = repeat === RepeatMode.Queue && queue.length > 1;
+        const nextT = qIdx >= 0 ? (queue[qIdx + 1] || (wrap ? queue[0] : null)) : null;
+        const prevT = qIdx >= 0 ? (queue[qIdx - 1] || (wrap ? queue[queue.length - 1] : null)) : null;
+        let x = Math.sign(dx) * Math.max(0, Math.abs(dx) - 12);
+        if ((x < 0 && !nextT) || (x > 0 && !prevT)) { x *= 0.35; }
+        x = Math.max(-PLAYER_W, Math.min(PLAYER_W, x));
+        playerDragX.setValue(x);
         dragYRef.current = 0;
         playerDragY.setValue(0);
+        const target = x < -72 ? nextT : x > 72 ? prevT : null;
+        const targetId = target ? String(target.id) : null;
+        const shownId = carouselPreviewRef.current
+          ? String(carouselPreviewRef.current.id) : null;
+        if (targetId !== shownId) {
+          carouselPreviewRef.current = target;
+          setCarouselPreview(target);
+          const uri = target ? target.artwork : (current && current.artwork);
+          if (uri && KatExtras && KatExtras.palette) {
+            KatExtras.palette(uri).then((pal) => {
+              if (pal) setArtworkPalette(pal);
+            }).catch(() => {});
+          }
+        }
       }
     },
     onTouchEnd: (e) => {
@@ -3367,16 +3510,46 @@ export default function App() {
         dragYRef.current = 0;
         playerDragY.setValue(0);
         playerDragX.setValue(0);
-        setPlayerQueueOpen(true);
+        openQueueSheet();
         return;
       }
       if (!seekBand && axis === "y" && dy > 110) {
         closePlayer();
         return;
       }
-      if (!seekBand && axis === "x") {
-        if (dx < -60) { skipNext(); }
-        else if (dx > 60) { skipPrevious(); }
+      if (!seekBand && axis === "x" && !playerQueueOpen) {
+        const qIdx = queue.findIndex((q) => current && String(q.id) === String(current.id));
+        const wrap = repeat === RepeatMode.Queue && queue.length > 1;
+        const hasNext = qIdx >= 0 && (!!queue[qIdx + 1] || wrap);
+        const hasPrev = qIdx >= 0 && (!!queue[qIdx - 1] || wrap);
+        const flick = Math.abs(dx) > 36 && Math.abs(start.vx) > 0.5 &&
+          Math.sign(start.vx) === Math.sign(dx);
+        const commit = (dx < -72 || (flick && dx < 0)) && hasNext ? -1
+          : (dx > 72 || (flick && dx > 0)) && hasPrev ? 1 : 0;
+        carouselPreviewRef.current = null;
+        setCarouselPreview(null);
+        if (commit !== 0) {
+          suppressSlideRef.current = true;
+          setTimeout(() => { suppressSlideRef.current = false; }, 1500);
+          Animated.timing(playerDragX, {
+            toValue: commit < 0 ? -PLAYER_W : PLAYER_W,
+            duration: 170, easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }).start(() => {
+            playerDragX.setValue(0);
+            if (commit < 0) { skipNext(); } else { skipPrevious(); }
+          });
+          dragYRef.current = 0;
+          return;
+        }
+        if (current && current.artwork && KatExtras && KatExtras.palette) {
+          KatExtras.palette(current.artwork).then((pal) => {
+            if (pal) setArtworkPalette(pal);
+          }).catch(() => {});
+        }
+        Animated.spring(playerDragX, {
+          toValue: 0, useNativeDriver: true, speed: 22, bounciness: 4,
+        }).start();
       }
       dragYRef.current = 0;
       Animated.timing(playerDragY, {
@@ -3420,6 +3593,11 @@ export default function App() {
     const now = Date.now();
     if (now - lastTap.current < 300 && current) {
       toggleFav(current.id); // toast + haptic inside
+      favPop.setValue(0);
+      Animated.sequence([
+        Animated.spring(favPop, {toValue: 1, useNativeDriver: true, speed: 20, bounciness: 10}),
+        Animated.timing(favPop, {toValue: 0, duration: 260, delay: 240, useNativeDriver: true}),
+      ]).start();
     }
     lastTap.current = now;
   };
@@ -3457,53 +3635,46 @@ export default function App() {
     haptic();
   };
 
-  // Everything the design has no button for lives behind the gear.
+  const openOutputRouteMenu = () => setMenu({
+    title: "Output route",
+    items: [
+      ...["speaker", "bluetooth", "auto"].map((route) => ({
+        label: route === "auto" ? "Auto (system)" : route[0].toUpperCase() + route.slice(1),
+        icon: "volume",
+        onPress: async () => {
+          try {
+            await KatExtras.setOutputRoute(route);
+            toast(route === "auto" ? "Audio output: auto" : `Audio output: ${route}`);
+          } catch (e) {
+            toast(`No ${route} device available`);
+          }
+        },
+      })),
+      {
+        label: "Audio output devices",
+        icon: "info",
+        onPress: async () => {
+          try {
+            Alert.alert("Audio output", await KatExtras.outputDevices());
+          } catch (e) {
+            toast("Output info unavailable");
+          }
+        },
+      },
+    ],
+  });
+
+  // Now-playing options behind the vertical-dots button.
   const playerMenu = () => {
     const isFav = favs.includes(String(current.id));
+    const outputRouteMenu = openOutputRouteMenu;
     setMenu({
       title: current.title,
-      subtitle: `${current.artist} • ${current.album}`,
+      subtitle: `${current.artist} \u2022 ${current.album || ""}`,
       artwork: current.artwork,
       items: [
-        {
-          label: isFav ? "Remove from favourites" : "Add to favourites",
-          icon: "heart",
-          onPress: () => toggleFav(current.id),
-        },
-        {
-          label: "Add to playlist…",
-          icon: "plus",
-          onPress: () => playlistPicker(current),
-        },
-        {
-          label: "Queue",
-          icon: "queue",
-          onPress: () =>
-            closePlayer(() => {
-              setChip("Queue");
-              setTab("Library");
-            }),
-        },
+        { label: "Details", icon: "info", onPress: () => setDetails(current) },
         { label: "Lyrics", icon: "lyrics", onPress: () => showLyrics(current) },
-        {
-          label: sleepMin ? `Sleep timer (${sleepMin}m)` : "Sleep timer",
-          icon: "timer",
-          onPress: () =>
-            setMenu({
-              title: "Sleep timer",
-              items: [0, 5, 10, 15, 30, 45, 60].map((m) => ({
-                label:
-                  m === 0 ? "Off" : `${m} minutes${sleepMin === m ? " ✓" : ""}`,
-                icon: "timer",
-                onPress: () => setSleep(m),
-              })),
-            }),
-        },
-        {
-          label: `Speed (${settings.speed}×)`,
-          icon: "speed",
-          onPress: cycleSpeed,
-        },
         {
           label:
             ab.a === null
@@ -3514,20 +3685,54 @@ export default function App() {
           icon: "repeat",
           onPress: cycleAb,
         },
+        {
+          label: "Sound studio",
+          icon: "volume",
+          onPress: () => openSettingsAt("studio"),
+        },
+        { label: "Output route", icon: "cast", onPress: outputRouteMenu },
+        {
+          label: isFav ? "Remove from favourites" : "Add to favourites",
+          icon: "heart",
+          onPress: () => toggleFav(current.id),
+        },
+        {
+          label: "Settings",
+          icon: "settings",
+          onPress: () => openSettingsAt("top"),
+        },
+        {
+          label: "Add to playlist\u2026",
+          icon: "plus",
+          onPress: () => playlistPicker(current),
+        },
+        {
+          label: sleepMin ? `Sleep timer (${sleepMin}m)` : "Sleep timer",
+          icon: "timer",
+          onPress: () =>
+            setMenu({
+              title: "Sleep timer",
+              items: [0, 5, 10, 15, 30, 45, 60].map((m) => ({
+                label:
+                  m === 0 ? "Off" : `${m} minutes${sleepMin === m ? " \u2713" : ""}`,
+                icon: "timer",
+                onPress: () => setSleep(m),
+              })),
+            }),
+        },
+        {
+          label: `Speed (${settings.speed}\u00d7)`,
+          icon: "speed",
+          onPress: cycleSpeed,
+        },
         { label: "Cast", icon: "cast", onPress: castCurrentTrack },
-        { label: "Details", icon: "info", onPress: () => setDetails(current) },
         {
           label: "Share",
           icon: "share",
           onPress: () =>
             Share.share({
-              message: `${current.title} — ${current.artist}`,
+              message: `${current.title} \u2014 ${current.artist}`,
             }).catch(() => {}),
-        },
-        {
-          label: "Settings",
-          icon: "settings",
-          onPress: () => setShowSettings(true),
         },
       ],
     });
@@ -3538,6 +3743,15 @@ export default function App() {
       return null;
     }
     const artUri = current.artwork || null;
+    const qIdx = queue.findIndex((q) => String(q.id) === String(current.id));
+    const wrapQ = repeat === RepeatMode.Queue && queue.length > 1;
+    const prevTrack = qIdx >= 0
+      ? (queue[qIdx - 1] || (wrapQ ? queue[queue.length - 1] : null)) : null;
+    const nextTrack = qIdx >= 0
+      ? (queue[qIdx + 1] || (wrapQ ? queue[0] : null)) : null;
+    const displayTrack = carouselPreview ? (byId[String(carouselPreview.id)] || carouselPreview) : current;
+    const peekSize = DIAL_SIZE - 40;
+    const peekLeft = ((PLAYER_W - 48) - peekSize) / 2;
     return (
       <Modal
         visible={playerOpen}
@@ -3580,11 +3794,18 @@ export default function App() {
               <GlassButton
                 style={styles.glassBtn}
                 onPress={() => closePlayer()}
+                accessibilityLabel="Close player"
               >
-                <LineIcon name="back" size={28} />
+                <LineIcon name="chevron-down" size={28} />
               </GlassButton>
-              <GlassButton style={styles.glassBtn} onPress={playerMenu}>
-                <LineIcon name="settings" size={28} />
+              <Text style={styles.playerAppTitle}>AURELIA</Text>
+              <GlassButton
+                style={styles.glassBtn}
+                haptic={settings.haptics}
+                onPress={() => { setDotsHop(h => h + 1); playerMenu(); }}
+                accessibilityLabel="Player options"
+              >
+                <HopDots trigger={dotsHop} size={28} />
               </GlassButton>
             </View>
             <Animated.View
@@ -3598,6 +3819,47 @@ export default function App() {
                 },
               ]}
             >
+              <View style={{width: PLAYER_W - 48, alignItems: "center"}}>
+                {!!prevTrack && (
+                  prevTrack.artwork ? (
+                    <Image
+                      source={{uri: prevTrack.artwork}}
+                      style={[styles.carouselPeek, {
+                        width: peekSize, height: peekSize,
+                        borderRadius: peekSize / 2, left: peekLeft,
+                        transform: [{translateX: -PLAYER_W}],
+                      }]}
+                    />
+                  ) : (
+                    <View style={[styles.carouselPeek, {
+                      width: peekSize, height: peekSize,
+                      borderRadius: peekSize / 2, left: peekLeft,
+                      transform: [{translateX: -PLAYER_W}],
+                    }]}>
+                      <BauhausArtwork uri={null} size={peekSize} />
+                    </View>
+                  )
+                )}
+                {!!nextTrack && (
+                  nextTrack.artwork ? (
+                    <Image
+                      source={{uri: nextTrack.artwork}}
+                      style={[styles.carouselPeek, {
+                        width: peekSize, height: peekSize,
+                        borderRadius: peekSize / 2, left: peekLeft,
+                        transform: [{translateX: PLAYER_W}],
+                      }]}
+                    />
+                  ) : (
+                    <View style={[styles.carouselPeek, {
+                      width: peekSize, height: peekSize,
+                      borderRadius: peekSize / 2, left: peekLeft,
+                      transform: [{translateX: PLAYER_W}],
+                    }]}>
+                      <BauhausArtwork uri={null} size={peekSize} />
+                    </View>
+                  )
+                )}
               <BauhausPlayerDial
                 accentColor={settings.accentColor ? playerAccent : animatedAccent}
                 trackId={current.id}
@@ -3609,37 +3871,75 @@ export default function App() {
                 onArtworkLongPress={() => setDetails(current)}
 
               />
-              <Text numberOfLines={1} style={styles.playerTitle}>
-                {current.title}
-              </Text>
-              <View style={styles.artistRow}>
-                <Text numberOfLines={1} style={styles.playerArtist}>
-                  {String(current.artist || "").toUpperCase()}
+              </View>
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.favPop, {
+                  opacity: favPop,
+                  transform: [{scale: favPop.interpolate({
+                    inputRange: [0, 1], outputRange: [0.4, 1.15],
+                  })}],
+                }]}
+              >
+                <Icon name="heart" size={84} color="#E10600" />
+              </Animated.View>
+              <View style={{alignSelf: "stretch"}}>
+                <Text numberOfLines={1} style={styles.playerTitle}>
+                  {displayTrack.title}
                 </Text>
                 <Pressable
-                  onPress={() => setDetails(current)}
-                  hitSlop={8}
+                  onPress={() => toast("Saved on this device")}
                   accessibilityRole="button"
-                  accessibilityLabel={`Audio details: ${extOf(current)}`}
-                  style={[
-                    styles.codecBadge,
-                    {
-                      backgroundColor: alphaColor(playerControlAccent, 0.08),
-                      borderColor: alphaColor(playerControlAccent, 0.38),
-                    },
-                  ]}
+                  accessibilityLabel="Downloaded on this device"
+                  style={styles.downloadBadge}
                 >
-                  <Text style={[
-                    styles.codecText,
-                    { color: playerControlAccent },
-                  ]}>
-                    {extOf(current)}
-                  </Text>
+                  <Icon name="download" size={22} color="#E10600" />
                 </Pressable>
+              </View>
+              <View style={styles.artistRow}>
+                <Text numberOfLines={1} style={styles.playerArtist}>
+                  {String(displayTrack.artist || "").toUpperCase()}
+                </Text>
+                {(() => {
+                  const tier = qualityTier(displayTrack);
+                  return (
+                    <Pressable
+                      onPress={() => setDetails(current)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Audio details: ${formatBadge(displayTrack)}`}
+                      style={[
+                        styles.codecBadge,
+                        {backgroundColor: "#141414", borderColor: tier.color},
+                      ]}
+                    >
+                      {tier.diamond ? (
+                        <View style={[styles.tierDiamond, {backgroundColor: tier.color}]} />
+                      ) : tier.bars > 0 ? (
+                        <View style={styles.tierBars}>
+                          {[0, 1, 2, 3].map(i => (
+                            <View
+                              key={i}
+                              style={{
+                                width: 3,
+                                height: 4 + i * 3,
+                                borderRadius: 1,
+                                backgroundColor: i < tier.bars ? tier.color : "#3A3A3A",
+                              }}
+                            />
+                          ))}
+                        </View>
+                      ) : null}
+                      <Text style={[styles.codecText, {color: tier.color}]}>
+                        {formatBadge(displayTrack)}
+                      </Text>
+                    </Pressable>
+                  );
+                })()}
               </View>
             </Animated.View>
             <View style={styles.transport}>
-              <GlassButton style={styles.transportBtn} onPress={toggleShuffle}>
+              <GlassButton style={styles.transportBtn} onPress={toggleShuffle} motion="rotate180" haptic={settings.haptics}>
                 <LineIcon
                   name="shuffle"
                   color={shuffled ? playerControlAccent : "#FFFFFF"}
@@ -3649,21 +3949,27 @@ export default function App() {
                 icon="prev"
                 iconSize={40}
                 style={styles.transportBtn}
+                motion="travel-prev"
+                haptic={settings.haptics}
                 onPress={() => previousPressed()}
               />
               <GlassButton
                 icon={playing ? "pause" : "play"}
                 iconSize={38}
                 style={styles.playBlock}
+                pressScale={0.86}
+                haptic={settings.haptics}
                 onPress={togglePlay}
               />
               <GlassButton
                 icon="next"
                 iconSize={40}
                 style={styles.transportBtn}
+                motion="travel-next"
+                haptic={settings.haptics}
                 onPress={() => skipNext()}
               />
-              <GlassButton style={styles.transportBtn} onPress={cycleRepeat}>
+              <GlassButton style={styles.transportBtn} onPress={cycleRepeat} motion="rotate360" haptic={settings.haptics}>
                 <LineIcon
                   name="repeat"
                   color={repeat !== RepeatMode.Off ? "#F2C200" : "#FFFFFF"}
@@ -3673,50 +3979,146 @@ export default function App() {
                 )}
               </GlassButton>
             </View>
-            <BottomNav
-              active={tab}
-              accentColor={playerControlAccent}
-              onSelect={(label) => closePlayer(() => selectTab(label))}
-              style={styles.playerNav}
-            />
+            <View style={styles.playerActions}>
+              <Pressable
+                style={({pressed}) => [styles.playerAction, {opacity: pressed ? 0.65 : 1, transform: [{scale: pressed ? 0.9 : 1}]}]}
+                onPress={() => showLyrics(current)}
+                accessibilityRole="button"
+                accessibilityLabel="Lyrics"
+              >
+                <Icon name="lyrics" size={24} color="#FFFFFF" />
+                <Text style={styles.playerActionLabel}>Lyrics</Text>
+              </Pressable>
+              <Pressable
+                style={({pressed}) => [styles.playerAction, {opacity: pressed ? 0.65 : 1, transform: [{scale: pressed ? 0.9 : 1}]}]}
+                onPress={cycleAb}
+                accessibilityRole="button"
+                accessibilityLabel="A-B repeat"
+              >
+                <Text style={styles.playerActionAB}>A-B</Text>
+                <Text style={styles.playerActionLabel}>
+                  {ab.a === null ? "A-B" : ab.b === null ? "Set B" : "On"}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({pressed}) => [styles.playerAction, {opacity: pressed ? 0.65 : 1, transform: [{scale: pressed ? 0.9 : 1}]}]}
+                onPress={() => openSettingsAt("studio")}
+                accessibilityRole="button"
+                accessibilityLabel="Sound studio"
+              >
+                <Icon name="eq" size={24} color="#FFFFFF" />
+                <Text style={styles.playerActionLabel}>Sound</Text>
+              </Pressable>
+              <Pressable
+                style={({pressed}) => [styles.playerAction, {opacity: pressed ? 0.65 : 1, transform: [{scale: pressed ? 0.9 : 1}]}]}
+                onPress={openOutputRouteMenu}
+                accessibilityRole="button"
+                accessibilityLabel="Output route"
+              >
+                <Icon name="cast" size={24} color="#FFFFFF" />
+                <Text style={styles.playerActionLabel}>Output</Text>
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={openQueueSheet}
+              accessibilityRole="button"
+              accessibilityLabel="Open queue"
+              style={styles.queueHandleBar}
+            >
+              <LineIcon name="chevron-up" size={22} color="#FFFFFF" />
+              <Text style={styles.queueHandleText}>Queue</Text>
+            </Pressable>
           </Animated.View>
           {playerQueueOpen && (
-            <View style={styles.queueSheet}>
-              <View style={styles.queueHead}>
-                <Text style={styles.queueTitle}>Queue</Text>
-                <Pressable
-                  onPress={() => runPlaybackOperation("queueEdit", async () => {
-                    const idx = await TrackPlayer.getActiveTrackIndex();
-                    const q = await TrackPlayer.getQueue();
-                    const upcoming = q.map((_, i) => i).filter(i => i > idx);
-                    if (upcoming.length) {
-                      await TrackPlayer.remove(upcoming);
-                      await refreshQueue();
-                      toast("Up next cleared");
-                    }
-                  }).catch(() => toast("Queue operation failed"))}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear up next"
-                >
-                  <Text style={{color: DESTRUCTIVE, fontWeight: "700"}}>Clear up next</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setPlayerQueueOpen(false)}
-                  hitSlop={12}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close queue"
-                >
-                  <LineIcon name="close" size={24} />
-                </Pressable>
+            <Animated.View
+              style={[styles.queueSheet, {transform: [{translateY: queueSheetY}]}]}
+            >
+              <View
+                pointerEvents="none"
+                style={[StyleSheet.absoluteFill, {
+                  backgroundColor: (artworkPalette && artworkPalette.mid) || "#000000",
+                  opacity: 0.1,
+                  borderTopLeftRadius: 28, borderTopRightRadius: 28,
+                }]}
+              />
+              <View {...queueHeaderHandlers}>
+                <View style={styles.queueGrabWrap}>
+                  <View style={styles.queueGrab} />
+                </View>
+                <View style={styles.queueMini}>
+                  <ArtworkImage
+                    uri={current.artwork}
+                    style={styles.queueMiniArt}
+                    iconSize={18}
+                    fallbackBg="#1A1A1A"
+                    iconColor="#8A8A8A"
+                  />
+                  <View style={{flex: 1, minWidth: 0, marginLeft: 10}}>
+                    <Text numberOfLines={1} style={styles.queueMiniTitle}>
+                      {current.title}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.queueMiniArtist}>
+                      {current.artist}
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Previous track"
+                    onPress={() => previousPressed()}
+                    style={styles.queueMiniCtrl}
+                  >
+                    <Icon name="prev" size={24} color="#FFFFFF" />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={playing ? "Pause" : "Play"}
+                    onPress={togglePlay}
+                    style={styles.queueMiniPlay}
+                  >
+                    <Icon
+                      name={playing ? "pause" : "play"}
+                      size={22}
+                      color="#000000"
+                    />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Next track"
+                    onPress={() => skipNext()}
+                    style={styles.queueMiniCtrl}
+                  >
+                    <Icon name="next" size={24} color="#FFFFFF" />
+                  </Pressable>
+                </View>
+                <View style={styles.queueHead}>
+                  <Text style={styles.queueTitle}>Queue</Text>
+                  <Pressable
+                    onPress={() => runPlaybackOperation("queueEdit", async () => {
+                      const idx = await TrackPlayer.getActiveTrackIndex();
+                      const q = await TrackPlayer.getQueue();
+                      const upcoming = q.map((_, i) => i).filter(i => i > idx);
+                      if (upcoming.length) {
+                        await TrackPlayer.remove(upcoming);
+                        await refreshQueue();
+                        toast("Up next cleared");
+                      }
+                    }).catch(() => toast("Queue operation failed"))}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear up next"
+                  >
+                    <Text style={{color: DESTRUCTIVE, fontSize: 13, fontWeight: "700"}}>Clear up next</Text>
+                  </Pressable>
+                </View>
               </View>
               <FlatList
                 data={queue}
+                extraData={dragSlot}
                 scrollEnabled={!queueDragging}
-                keyExtractor={(item, index) => String(item.id ?? index)}
+                keyExtractor={(item, index) => `${item.id}-${index}`}
                 initialScrollIndex={Math.max(
                   0,
-                  queue.findIndex((q) => String(q.id) === String(current.id)),
+                  queue.findIndex((q) => String(q.id) === String(current.id)) - 2,
                 )}
                 getItemLayout={(_, index) => {
                   const len = settings.compact ? 63 : 75;
@@ -3731,12 +4133,29 @@ export default function App() {
                     isCurrent={String(item.id) === String(current.id)}
                     isFav={favouriteIds.has(String(item.id))}
                     compact={settings.compact}
-                    onDragState={setQueueDragging}
-                    onSkip={(track, idx) => runPlaybackOperation("skip", async () => {
-                      const r = await resolveQueueIndex(track.id);
-                      await TrackPlayer.skip(r.index >= 0 ? r.index : idx);
-                      if (playing) await TrackPlayer.play().catch(() => {});
-                    }).catch(() => toast("Queue operation failed"))}
+                    isPlaying={playing}
+                    shift={dragSlot && index !== dragSlot.from
+                      ? (dragSlot.from < dragSlot.to && index > dragSlot.from && index <= dragSlot.to
+                          ? -(settings.compact ? 63 : 75)
+                          : dragSlot.from > dragSlot.to && index >= dragSlot.to && index < dragSlot.from
+                            ? (settings.compact ? 63 : 75) : 0)
+                      : 0}
+                    onDragState={(dragging) => {
+                      setQueueDragging(dragging);
+                      if (!dragging) setDragSlot(null);
+                    }}
+                    onDragMove={(from, to) => setDragSlot((prev) =>
+                      prev && prev.from === from && prev.to === to
+                        ? prev : {from, to})}
+                    onSkip={(track, idx) => {
+                      closeQueueSheet();
+                      if (String(track.id) === String(current.id)) return;
+                      runPlaybackOperation("skip", async () => {
+                        const r = await resolveQueueIndex(track.id);
+                        await TrackPlayer.skip(r.index >= 0 ? r.index : idx);
+                        await TrackPlayer.play().catch(() => {});
+                      }).catch(() => toast("Queue operation failed"));
+                    }}
 
                     onRemove={(track) => runPlaybackOperation("queueEdit", async () => {
                       const r = await resolveQueueIndex(track.id);
@@ -3757,7 +4176,7 @@ export default function App() {
                   />
                 )}
               />
-            </View>
+            </Animated.View>
           )}
         </View>
       </Modal>
@@ -3769,9 +4188,10 @@ export default function App() {
       return null;
     }
     return (
-      <View
+      <Animated.View
         style={[
           styles.mini,
+          {transform: [{translateY: miniSlide}]},
           {
             backgroundColor: t.card,
             borderColor: t.line,
@@ -3854,7 +4274,7 @@ export default function App() {
         >
           <Icon name="next" size={24} color={t.text} />
         </Pressable>
-      </View>
+      </Animated.View>
     );
   };
 
@@ -3913,7 +4333,10 @@ export default function App() {
           </Pressable>
           <Text style={[styles.headerTitle, { color: t.text }]}>Settings</Text>
         </View>
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+        <ScrollView
+          ref={settingsScrollRef}
+          contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+        >
           <Text style={[styles.section, { color: t.dim }]}>APPEARANCE</Text>
           <SettingRow
             label="Dark mode"
@@ -3938,8 +4361,8 @@ export default function App() {
             onChange={(v) => setSettings((s) => ({ ...s, compact: v }))}
           />
           <SettingRow
-            label="Animated gradient"
-            sub="Artwork colours drift behind the player"
+            label="Chroma halo"
+            sub="Artwork colours wander behind the player"
             value={settings.gradientBackground !== false}
             onChange={(v) => setSettings((s) => ({ ...s, gradientBackground: v }))}
           />
@@ -3999,6 +4422,7 @@ export default function App() {
                   : getPresetLabel(settings.eq)}
             </Text>
           </Pressable>
+          <View onLayout={(e) => { studioYRef.current = e.nativeEvent.layout.y; }}>
           <SoundStudio
             theme={t}
             state={eqState}
@@ -4014,6 +4438,7 @@ export default function App() {
             onRestoreCustom={restoreStudioProfile}
             onReset={resetStudio}
           />
+          </View>
 
           <Text style={[styles.section, { color: t.dim }]}>CAST & WIDGET</Text>
           <Pressable
@@ -4509,6 +4934,7 @@ export default function App() {
 
   return (
     <View style={[styles.screen, { backgroundColor: t.bg }]}>
+      <SplashKnot />
       <StatusBar
         barStyle={dark ? "light-content" : "dark-content"}
         backgroundColor={t.bg}
@@ -5037,7 +5463,8 @@ const styles = StyleSheet.create({
   codecBadge: {
     minWidth: 44,
     minHeight: 32,
-    paddingHorizontal: 8,
+    flexDirection: "row",
+    paddingHorizontal: 10,
     borderWidth: 1,
     borderRadius: 6,
     borderColor: "rgba(216,185,120,0.38)",
@@ -5051,8 +5478,16 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.7,
   },
+  tierBars: {
+    flexDirection: "row", alignItems: "flex-end", gap: 2, marginRight: 7,
+  },
+  tierDiamond: {
+    width: 8, height: 8, marginRight: 8,
+    transform: [{rotate: "45deg"}],
+  },
   playerNav: {
-    borderTopColor: "#2A2A2C",
+    borderTopWidth: 0,
+    borderTopColor: "transparent",
     marginHorizontal: -12,
     paddingHorizontal: 0,
   },
@@ -5304,23 +5739,52 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    maxHeight: "62%",
-    backgroundColor: "#0A0A0A",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    height: "94%",
+    backgroundColor: "#000000",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     borderTopWidth: 1,
-    borderColor: "#262626",
-    paddingHorizontal: 24,
-    paddingTop: 18,
-    paddingBottom: 24,
+    borderColor: "#1C1C1C",
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+  },
+  queueGrabWrap: {alignItems: "center", paddingVertical: 6},
+  queueGrab: {
+    width: 40, height: 4, borderRadius: 2, backgroundColor: "#3A3A3A",
+  },
+  queueMini: {
+    flexDirection: "row", alignItems: "center", paddingVertical: 8,
+    borderBottomWidth: 1, borderBottomColor: "#1C1C1C",
+  },
+  queueMiniArt: {width: 44, height: 44, borderRadius: 6},
+  queueMiniTitle: {color: "#FFFFFF", fontSize: 15, fontWeight: "600"},
+  queueMiniArtist: {color: "#9A9A9A", fontSize: 13, marginTop: 2},
+  queueMiniCtrl: {
+    width: 44, height: 44, alignItems: "center", justifyContent: "center",
+  },
+  queueMiniPlay: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFFFFF",
+    alignItems: "center", justifyContent: "center",
   },
   queueHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
+    paddingTop: 14,
+    marginBottom: 6,
   },
-  queueTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "700" },
+  queueTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "700" },
+  queueHandleBar: {
+    alignItems: "center", paddingTop: 2, paddingBottom: 6, gap: 1,
+  },
+  queueHandleText: {color: "#FFFFFF", fontSize: 14, fontWeight: "500"},
+  favPop: {
+    position: "absolute", alignSelf: "center", top: "38%", zIndex: 5,
+  },
+  carouselPeek: {
+    position: "absolute", top: 20, backgroundColor: "#141414",
+  },
   queueRow: { height: 56, justifyContent: "center" },
   queueRowActions: { position: "absolute", right: 0, top: 14, flexDirection: "row", gap: 18 },
   queueAction: { color: "#BDBDBD", fontSize: 17, fontWeight: "700" },
@@ -5353,15 +5817,33 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   playerTitle: {
-    color: "#F5F2EB",
-    fontSize: 30,
-    fontWeight: "500",
-    letterSpacing: -0.8,
-    lineHeight: 38,
+    color: "#FFFFFF",
+    fontSize: 27,
+    fontWeight: "700",
+    letterSpacing: -0.4,
+    lineHeight: 34,
     textAlign: "center",
-    marginTop: 20,
+    marginTop: 14,
+    paddingHorizontal: 52,
     alignSelf: "stretch",
   },
+  playerAppTitle: {
+    flex: 1, textAlign: "center", color: "#FFFFFF",
+    fontSize: 15, fontWeight: "600", letterSpacing: 7,
+  },
+  downloadBadge: {
+    position: "absolute", right: 0, top: 8,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: "rgba(225,6,0,0.16)",
+    alignItems: "center", justifyContent: "center",
+  },
+  playerActions: {
+    flexDirection: "row", justifyContent: "space-between",
+    paddingHorizontal: 18, paddingTop: 2, paddingBottom: 8,
+  },
+  playerAction: {alignItems: "center", gap: 5, minWidth: 60, paddingVertical: 4},
+  playerActionLabel: {color: "#D8D8D8", fontSize: 13},
+  playerActionAB: {color: "#FFFFFF", fontSize: 17, fontWeight: "700", height: 24},
   playerArtist: {
     color: "#B3AFA7",
     fontSize: 13,
@@ -5390,11 +5872,11 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   playBlock: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 0,
+    backgroundColor: "#E10600",
     alignItems: "center",
     justifyContent: "center",
   },

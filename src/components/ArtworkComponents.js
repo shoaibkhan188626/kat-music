@@ -20,6 +20,14 @@ const ArtworkImage = React.memo(
       setFailed(false);
     }, [uri]);
     if (!uri || failed) {
+      const flat = StyleSheet.flatten(style) || {};
+      if (typeof flat.width === "number" && typeof flat.height === "number") {
+        return (
+          <View style={[style, { overflow: "hidden" }]}>
+            <AmberArtwork size={Math.max(flat.width, flat.height)} />
+          </View>
+        );
+      }
       return (
         <View
           style={[style, styles.thumbFallback, { backgroundColor: fallbackBg }]}
