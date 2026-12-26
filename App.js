@@ -510,6 +510,7 @@ export default function App() {
   const [dragSlot, setDragSlot] = useState(null);
   const [carouselPreview, setCarouselPreview] = useState(null);
   const [dotsHop, setDotsHop] = useState(0);
+  const [splashDone, setSplashDone] = useState(false);
   const favPop = useRef(new Animated.Value(0)).current;
   const miniSlide = useRef(new Animated.Value(80)).current;
   const carouselPreviewRef = useRef(null);
@@ -4932,9 +4933,16 @@ export default function App() {
     </View>
   );
 
+  if (!splashDone) {
+    // Splash first: home list rendering behind it starved its paints.
+    return (
+      <View style={[styles.screen, { backgroundColor: "#000000" }]}>
+        <SplashKnot onDone={() => setSplashDone(true)} />
+      </View>
+    );
+  }
   return (
     <View style={[styles.screen, { backgroundColor: t.bg }]}>
-      <SplashKnot />
       <StatusBar
         barStyle={dark ? "light-content" : "dark-content"}
         backgroundColor={t.bg}
