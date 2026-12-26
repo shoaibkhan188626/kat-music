@@ -757,8 +757,19 @@ export default function App() {
       useNativeDriver: false,
     }).start();
   }, [headerCollapsed, headerAnim]);
+  const listRef = useRef(null);
+  const queueListRef = useRef(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  const [queueShowTop, setQueueShowTop] = useState(false);
+  const backToTopRef = useRef(false);
+  const queueTopRef = useRef(false);
   const handleScroll = (e) => {
     const y = e.nativeEvent.contentOffset.y;
+    const showTop = y > 600;
+    if (showTop !== backToTopRef.current) {
+      backToTopRef.current = showTop;
+      setShowBackToTop(showTop);
+    }
     const collapsed = y > 56;
     if (collapsed !== headerCollapsedRef.current) {
       headerCollapsedRef.current = collapsed;
@@ -2816,10 +2827,47 @@ export default function App() {
     onMenu: handleRowMenu,
   });
 
+  const scrollListToTop = (ref) => {
+    const node = ref.current;
+    if (!node) return;
+    if (node.scrollToOffset) node.scrollToOffset({offset: 0, animated: true});
+    else if (node.scrollTo) node.scrollTo({y: 0, animated: true});
+  };
+  const renderBackToTop = (visible, onPress, bottom) =>
+    visible ? (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="Back to top"
+        style={({pressed}) => ({
+          position: "absolute",
+          right: 18,
+          bottom,
+          width: 48,
+          height: 48,
+          borderRadius: 24,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#E10600",
+          opacity: pressed ? 0.75 : 0.95,
+          transform: [{scale: pressed ? 0.92 : 1}],
+          shadowColor: "#000000",
+          shadowOpacity: 0.45,
+          shadowRadius: 8,
+          shadowOffset: {width: 0, height: 4},
+          elevation: 8,
+          zIndex: 60,
+        })}
+      >
+        <LineIcon name="chevron-up" size={26} color="#FFFFFF" />
+      </Pressable>
+    ) : null;
+
   const renderCollection = () => {
     if (group) {
       return (
         <FlatList
+          ref={listRef}
           onScroll={handleScroll}
           scrollEventThrottle={16}
           initialNumToRender={12}
@@ -2872,6 +2920,7 @@ export default function App() {
         chip === "Albums" ? "album" : chip === "Artists" ? "artist" : "folder";
       return (
         <FlatList
+          ref={listRef}
           onScroll={handleScroll}
           scrollEventThrottle={16}
           initialNumToRender={12}
@@ -2938,6 +2987,7 @@ export default function App() {
     if (chip === "Playlists") {
       return (
         <FlatList
+          ref={listRef}
           onScroll={handleScroll}
           scrollEventThrottle={16}
           initialNumToRender={12}
@@ -3242,6 +3292,7 @@ export default function App() {
       const qTracks = queue.map((q) => byId[String(q.id)] || q);
       return (
         <FlatList
+          ref={listRef}
           onScroll={handleScroll}
           scrollEventThrottle={16}
           initialNumToRender={12}
@@ -3349,6 +3400,7 @@ export default function App() {
     }
     return (
       <FlatList
+        ref={listRef}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         initialNumToRender={12}
@@ -4113,6 +4165,15 @@ export default function App() {
                 </View>
               </View>
               <FlatList
+                ref={queueListRef}
+                onScroll={(e) => {
+                  const showTop = e.nativeEvent.contentOffset.y > 600;
+                  if (showTop !== queueTopRef.current) {
+                    queueTopRef.current = showTop;
+                    setQueueShowTop(showTop);
+                  }
+                }}
+                scrollEventThrottle={16}
                 data={queue}
                 extraData={dragSlot}
                 scrollEnabled={!queueDragging}
@@ -4177,6 +4238,7 @@ export default function App() {
                   />
                 )}
               />
+              {renderBackToTop(queueShowTop, () => scrollListToTop(queueListRef), 28)}
             </Animated.View>
           )}
         </View>
@@ -4628,6 +4690,7 @@ export default function App() {
     if (!searchResults) {
       return (
         <ScrollView
+          ref={listRef}
           onScroll={handleScroll}
           scrollEventThrottle={16}
           contentContainerStyle={styles.listPad}
@@ -4642,6 +4705,7 @@ export default function App() {
     }
     return (
       <ScrollView
+        ref={listRef}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         contentContainerStyle={styles.listPad}
@@ -5041,6 +5105,11 @@ export default function App() {
         )}
       </View>
 
+      {renderBackToTop(
+        showBackToTop && !playerOpen,
+        () => scrollListToTop(listRef),
+        current ? 168 : 96,
+      )}
       {!!undo && (
         <View style={[styles.undoBar, { backgroundColor: t.card2 }]}>
           <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>
