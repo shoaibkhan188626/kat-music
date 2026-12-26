@@ -95,6 +95,7 @@ import CarMode from "./src/components/CarMode";
 import OfflineAudioSheet from "./src/components/OfflineAudioSheet";
 import DownloadQualitySheet from "./src/components/DownloadQualitySheet";
 import {offlineTrack, addOfflineTrack} from "./src/features/downloads/offlineAudio";
+import {directAudio} from "./src/features/online/nativeSource";
 import OfficialOnlinePlayer from "./src/components/OfficialOnlinePlayer";
 import {radioContinuation} from "./src/features/playback/smartQueue";
 import {encodeQueueCode, decodeQueueCode} from "./src/features/playback/listenTogether";
@@ -1862,13 +1863,6 @@ export default function App() {
       ),
     );
 
-  // Only a confirmed embedded PLAYING event counts as a play.
-  const recordOnlinePlay = useCallback((track) => {
-    const next = recordPlay(playHistoryRef.current, track);
-    playHistoryRef.current = next;
-    setPlayHistory(next);
-    AsyncStorage.setItem("aurelia.playHistory.v1", JSON.stringify(next)).catch(() => {});
-  }, []);
   const openOnlineTrack = useCallback((track) => {
     if (!validOnline(track)) return toast("Invalid YouTube link");
     dispatchOnline({type: "open", track});
@@ -2172,6 +2166,14 @@ export default function App() {
     const existing = stateRef.current.imported.some(row => row.id === item.id);
     setImported(rows => addOfflineTrack(rows, item));
     toast(existing ? "Already in your library" : "Saved to your library");
+  };
+
+  const saveDirect = async (track, quality) => {
+    const url = directAudio(track.url);
+    if (!url || quality !== "original" || !storageReadyRef.current) throw new Error("Unavailable");
+    const file = await NativeModules.AureliaOffline.download(url, quality);
+    const meta = await NativeModules.KatLibrary.readAudioMetadata(file.path).catch(() => null);
+    saveOffline(offlineTrack(file, {artist:track.artist, artwork:track.artwork, ...meta}, track.title));
   };
 
   const exportOffline = async (track) => {
@@ -4191,9 +4193,11 @@ export default function App() {
                     onPreference={downloadQuality => setSettings(prev => ({...prev, downloadQuality}))}
                     close={() => setCopyTrack(null)}
                     localCopy={String(copyTrack.id).startsWith("offline-")}
-                    offers={String(copyTrack.id).startsWith("offline-")
+                    offers={String(copyTrack.id).startsWith("direct:") && directAudio(copyTrack.url)
+                      ? {original:{resolution:"Source file"}} : String(copyTrack.id).startsWith("offline-")
                       ? {original:{bytes:copyTrack.size}} : null}
-                    onDownload={exportOffline} />
+                    onCancel={() => NativeModules.AureliaOffline?.cancel()}
+                    onDownload={String(copyTrack.id).startsWith("direct:") ? saveDirect : exportOffline} />
                 )}
               </View>
               <View style={styles.artistRow}>
@@ -5783,8 +5787,22 @@ export default function App() {
         queue={online.upcoming}
         hasPrevious={online.previous.length > 0}
         beforeOpen={pauseForOnline}
-        localPlaying={playing}
-        onPlayed={recordOnlinePlay}
+        library={allTracks}
+        onNative={item => {
+          dispatchOnline({type: "close"});
+          return runPlaybackOperation("playOnlineSource", async () => {
+            await setupPlayer();
+            try {
+              const position = (await TrackPlayer.getQueue()).length;
+              await TrackPlayer.add(toPlayerTrack(item));
+              await TrackPlayer.skip(position);
+              await TrackPlayer.play();
+              openPlayer();
+            } finally {
+              await refreshQueue();
+            }
+          }).catch(() => toast("Could not start this file"));
+        }}
         onClose={() => dispatchOnline({type: "close"})}
         onNext={() => dispatchOnline({type: "next"})}
         onPrev={() => dispatchOnline({type: "prev"})}

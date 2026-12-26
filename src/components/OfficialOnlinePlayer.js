@@ -1,18 +1,15 @@
 import React, {useEffect, useRef, useState} from "react";
 import {
-  AppState, Linking, Modal, Pressable, Share, StyleSheet, Text, View, requireNativeComponent,
-  UIManager, useWindowDimensions,
+  Linking, Modal, Pressable, Share, StyleSheet, Text, View, ScrollView, TextInput, Image,
 } from "react-native";
+import {matchingCopy, directTrack} from "../features/online/nativeSource";
 import DownloadQualitySheet, {DownloadIcon} from "./DownloadQualitySheet";
 import {loadSaved, toggleSaved} from "../features/online/savedSongs";
 import {officialWatchUrl} from "../features/online/trackModel";
 
-const Player = UIManager.getViewManagerConfig("AureliaYouTube")
-  ? requireNativeComponent("AureliaYouTube") : null;
-
 function Button({title, onPress, disabled, accent}) {
   return (
-    <Pressable accessibilityRole="button" disabled={!!disabled}
+    <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={!!disabled}
       accessibilityState={{disabled: !!disabled}} onPress={onPress} style={s.button}>
       <Text style={{fontWeight: "700", color: accent || "white", opacity: disabled ? 0.45 : 1}}>
         {title}
@@ -26,45 +23,45 @@ export default function OfficialOnlinePlayer(props) {
   return props.track ? <Session {...props} /> : null;
 }
 
-function Session({track, accent, foreground, queue, hasPrevious, beforeOpen, localPlaying, onPlayed,
+function Session({track, accent, foreground, queue, hasPrevious, beforeOpen, library = [], onNative,
   onClose, onNext, onPrev, onQueue}) {
-  const {width, height} = useWindowDimensions();
+  const [url, setUrl] = useState("");
+  const [showLink, setShowLink] = useState(false);
+  const local = React.useMemo(() => matchingCopy(track, library), [track, library]);
+  const direct = directTrack(track, url);
+  const launching = useRef(false);
   const [options, setOptions] = useState(false);
-  const [ready, setReady] = useState(false);
+
   const [saved, setSaved] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(true);
-  const wasPlaying = useRef(localPlaying);
-  const recorded = useRef(false);
   const alive = useRef(true);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
   useEffect(() => {
-    let live = true;
     alive.current = true;
-    const sub = AppState.addEventListener("change", state => {
-      if (state !== "active") closeRef.current();
-    });
-    beforeOpen(() => live).then(() => { if (live) setReady(true); })
-      .catch(() => { if (live) setNotice("Could not pause local playback. Close and retry."); });
     loadSaved().then(rows => {
-      if (live) setSaved(rows.some(r => r.providerId === track.providerId));
-    }).catch(() => { if (live) setNotice("Could not load saved links."); })
-      .finally(() => { if (live) setBusy(false); });
-    return () => { live = false; alive.current = false; sub.remove(); };
-  }, [track, beforeOpen]);
-  useEffect(() => {
-    if (ready && localPlaying && !wasPlaying.current) closeRef.current();
-    wasPlaying.current = localPlaying;
-  }, [ready, localPlaying]);
+      if (alive.current) setSaved(rows.some(r => r.providerId === track.providerId));
+    }).catch(() => { if (alive.current) setNotice("Could not load saved links."); })
+      .finally(() => { if (alive.current) setBusy(false); });
+    return () => { alive.current = false; };
+  }, [track]);
 
-  function handleState({nativeEvent}) {
-    if (!alive.current || nativeEvent.videoId !== track.providerId) return;
-    if (nativeEvent.state === "playing" && !recorded.current) {
-      recorded.current = true;
-      onPlayed(track);
-    }
-    if (nativeEvent.state === "unavailable") setNotice("Try opening this song in YouTube Music.");
+  async function handoff() {
+    if (launching.current) return;
+    launching.current = true;
+    try {
+      await beforeOpen(() => alive.current);
+      if (!alive.current) return;
+      await Linking.openURL(officialWatchUrl(track.providerId));
+      if (alive.current) onClose();
+    } catch {
+      if (alive.current) setNotice("Could not open YouTube Music. Try again.");
+    } finally { launching.current = false; }
+  }
+
+  function start(item) {
+    if (!item || launching.current) return;
+    launching.current = true;
+    onNative(item);
   }
 
   async function bookmark() {
@@ -77,16 +74,15 @@ function Session({track, accent, foreground, queue, hasPrevious, beforeOpen, loc
     } finally { if (alive.current) setBusy(false); }
   }
 
-  const embed = ready && !!Player && width >= 232 && height >= 540;
+
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View style={s.screen}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{backgroundColor:"#0C0C0F"}} contentContainerStyle={s.screen}>
         <View style={s.controls}>
           <Text style={s.meta}>YouTube · {queue.length} queued</Text>
           <Button title="Close" onPress={onClose} />
         </View>
-        {embed && !options && <Player videoId={track.providerId} onAureliaState={handleState}
-          style={{width: width - 32, height: Math.max(200, Math.min(height * 0.4, (width - 32) * 9 / 16))}} />}
+        {!!track.artwork && <Image source={{uri:track.artwork}} style={{width:180,height:180,borderRadius:90,alignSelf:"center"}} />}
         <View style={s.controls}>
           <Text numberOfLines={2} style={[s.now, {flex: 1}]}>{track.title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Offline listening options"
@@ -95,8 +91,18 @@ function Session({track, accent, foreground, queue, hasPrevious, beforeOpen, loc
           </Pressable>
         </View>
         {options && <DownloadQualitySheet track={track} accent={accent} foreground={foreground}
-          close={() => setOptions(false)} openMusic={() => Linking.openURL(officialWatchUrl(track.providerId))} />}
+          close={() => setOptions(false)} openMusic={handoff} />}
         <Text numberOfLines={1} style={s.meta}>{track.artist}</Text>
+        {local && <Button title="Play matching device file" accent={accent} onPress={() => start(local)} />}
+        <Button title="Open in YouTube Music" onPress={handoff} />
+        <Button title={showLink ? "Hide audio link" : "Use my own audio link"} onPress={() => setShowLink(v => !v)} />
+        {showLink && <View>
+          <Text style={s.meta}>Public HTTPS audio you can stream and save. Playback adds the file to your queue.</Text>
+          <TextInput style={{color:"white",minHeight:48}} keyboardType="url" autoCapitalize="none"
+            autoCorrect={false} accessibilityLabel="Direct audio URL" value={url} onChangeText={setUrl}
+            placeholder="https://example.org/song.mp3" placeholderTextColor="#999" />
+          <Button title="Play in Aurelia" accent={accent} disabled={!direct} onPress={() => start(direct)} />
+        </View>}
         <View style={s.controls}>
           <Button title="Previous" disabled={!hasPrevious} onPress={onPrev} />
           <Button title="+ Queue" onPress={() => onQueue(track)} />
@@ -106,17 +112,14 @@ function Session({track, accent, foreground, queue, hasPrevious, beforeOpen, loc
           <Button title={saved ? "Unsave" : "Save link"} disabled={busy} accent="#FF857A" onPress={bookmark} />
           <Button title="Share link" onPress={() => Share.share({message: officialWatchUrl(track.providerId)})
             .catch(() => { if (alive.current) setNotice("Could not share this song."); })} />
-          <Button title="YouTube Music ↗" disabled={!ready}
-            onPress={() => Linking.openURL(officialWatchUrl(track.providerId))
-              .catch(() => { if (alive.current) setNotice("Could not open YouTube Music."); })} />
         </View>
         {!!notice && <Text style={s.meta}>{notice}</Text>}
-      </View>
+      </ScrollView>
     </Modal>
   );
 }
 const s = StyleSheet.create({
-  screen: {flex: 1, backgroundColor: "#0C0C0F", padding: 16, justifyContent: "center"},
+  screen: {flexGrow: 1, backgroundColor: "#0C0C0F", padding: 16, justifyContent: "center"},
   controls: {flexDirection: "row", alignItems: "center", justifyContent: "space-between"},
   button: {minHeight: 48, paddingHorizontal: 6, justifyContent: "center", alignItems: "center", flexShrink: 1},
   now: {fontSize: 22, fontWeight: "700", color: "white", marginTop: 12},

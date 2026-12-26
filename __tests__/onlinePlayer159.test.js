@@ -10,7 +10,7 @@ jest.mock("../src/components/DownloadQualitySheet", () => ({
 let mockState;
 jest.mock("react-native", () => ({
   AppState: {addEventListener: (_, fn) => { mockState = fn; return {remove() {}}; }},
-  ActivityIndicator: "Spinner", Image: "Image", Linking: {}, Modal: "Modal",
+  ActivityIndicator: "Spinner", Image: "Image", Linking: {openURL:jest.fn(async()=>{})}, TextInput:"Input", ScrollView:"Scroll", Modal: "Modal",
   Pressable: "Pressable", StyleSheet: {create: s => s}, Text: "Text", View: "View",
   UIManager: {getViewManagerConfig: () => ({})}, requireNativeComponent: () => "Player",
   useWindowDimensions: () => ({width: 390, height: 844}),
@@ -25,20 +25,27 @@ const props = {track,queue:[],beforeOpen:jest.fn(async()=>{}),onPlayed:jest.fn()
 let root;
 beforeEach(()=>{jest.useFakeTimers();jest.clearAllMocks();});
 afterEach(()=>{act(()=>root.unmount());jest.useRealTimers();});
-test("play history requires a matching event, once per session",async()=>{
-  await act(async()=>{root=create(<OfficialOnlinePlayer {...props}/>);});
-  const notify=root.root.findByType("Player").props.onAureliaState;
-  notify({nativeEvent:{videoId:"bbbbbbbbbbb",state:"playing"}});
-  expect(props.onPlayed).not.toHaveBeenCalled();
-  for (let i=0;i<2;i++) notify({nativeEvent:{videoId:track.providerId,state:"playing"}});
-  expect(props.onPlayed).toHaveBeenCalledTimes(1);
-  act(()=>mockState("background"));
-  expect(props.onClose).toHaveBeenCalledTimes(1);
-});
-test("failed local pause prevents overlapping audio",async()=>{
-  props.beforeOpen.mockRejectedValueOnce(new Error("busy"));
+test("viewing results keeps playback untouched and mounts no embed",async()=>{
   await act(async()=>{root=create(<OfficialOnlinePlayer {...props}/>);});
   expect(root.root.findAllByType("Player")).toHaveLength(0);
+  expect(props.beforeOpen).not.toHaveBeenCalled();
+  expect(props.onPlayed).not.toHaveBeenCalled();
+});
+test("failed pause blocks the external handoff",async()=>{
+  props.beforeOpen.mockRejectedValueOnce(new Error("busy"));
+  await act(async()=>{root=create(<OfficialOnlinePlayer {...props}/>);});
+  await act(async()=>{await root.root.findByProps({accessibilityLabel:"Open in YouTube Music"}).props.onPress();});
+  expect(props.beforeOpen).toHaveBeenCalled();
+  expect(require("react-native").Linking.openURL).not.toHaveBeenCalled();
+});
+test("matching copy uses native playback once",async()=>{
+  const local = {title:"A",artist:"B",url:"file:///music/test.mp3",id:"1"};
+  const onNative = jest.fn();
+  await act(async()=>{root=create(<OfficialOnlinePlayer {...props} library={[local]} onNative={onNative}/>);});
+  const press = root.root.findByProps({accessibilityLabel:"Play matching device file"}).props.onPress;
+  act(()=>{press(); press();});
+  expect(onNative).toHaveBeenCalledTimes(1);
+  expect(onNative).toHaveBeenCalledWith(local);
 });
 test("late first page cannot overwrite the next query",async()=>{
   let finish;
@@ -53,7 +60,7 @@ test("late first page cannot overwrite the next query",async()=>{
   expect(root.root.findAllByType("Pressable")).toHaveLength(1);
 });
 
-test("offline options unmount the visible player and only offer a handoff",async()=>{
+test("YouTube offline options only offer a handoff",async()=>{
   await act(async()=>{root=create(<OfficialOnlinePlayer {...props}/>);});
   act(()=>root.root.findByProps({accessibilityLabel:"Offline listening options"}).props.onPress());
   const sheet=root.root.findByType("QualitySheet");
