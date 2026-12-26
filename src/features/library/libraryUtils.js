@@ -2,6 +2,7 @@ const CHIPS = [
   "Songs",
   "Favourites",
   "Recent",
+  "History",
   "Most played",
   "Albums",
   "Artists",

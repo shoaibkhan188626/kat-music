@@ -83,7 +83,12 @@ import {
   shuffleArr,
   toPlayerTrack,
   clampQueueIndex,
+  withEntryIds,
+  resolveEntryIndex,
 } from "./src/features/playback/queueUtils";
+import {recordPlay, validateHistory} from "./src/features/history/playHistory";
+import HistorySection from "./src/components/HistorySection";
+import {sleepFadeVolume} from "./src/features/playback/sleepFade";
 
 import { calculateStatistics } from "./src/features/insights/statistics";
 
@@ -209,6 +214,8 @@ export default function App() {
   );
   const [counts, setCounts] = useState({});
   const [recent, setRecent] = useState([]);
+  const [playHistory, setPlayHistory] = useState([]);
+  const playHistoryRef = useRef([]);
   const [lastPlayedAt, setLastPlayedAt] = useState({});
 
   const listeningHistoryRef = useRef(
@@ -642,6 +649,7 @@ export default function App() {
     [playerDragX, playerDragY],
   );
   const [queue, setQueue] = useState([]);
+  const queueRef = useRef([]);
   const [repeat, setRepeat] = useState(RepeatMode.Off);
   const [shuffled, setShuffled] = useState(false);
   const shuffledRef = useRef(false);
@@ -1491,8 +1499,10 @@ export default function App() {
         throw new Error("Invalid native playback queue");
       }
 
-      setQueue(nativeQueue);
-      return nativeQueue;
+      const withIds = withEntryIds(nativeQueue, queueRef.current);
+      queueRef.current = withIds;
+      setQueue(withIds);
+      return withIds;
     } catch (error) {
       console.warn("[Aurelia] Queue refresh failed", error);
       return null;
@@ -1511,6 +1521,27 @@ export default function App() {
 
     return () => sub.remove();
   }, [refreshQueue]);
+
+  // Play history (local + online), persisted separately from analytics.
+  useEffect(() => {
+    AsyncStorage.getItem("aurelia.playHistory.v1").then((raw) => {
+      if (!raw) return;
+      const parsed = validateHistory(JSON.parse(raw));
+      playHistoryRef.current = parsed;
+      setPlayHistory(parsed);
+    }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    const sub = TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, async (e) => {
+      const track = e && e.track ? e.track : await TrackPlayer.getActiveTrack().catch(() => null);
+      if (!track || !track.id) return;
+      const next = recordPlay(playHistoryRef.current, track);
+      playHistoryRef.current = next;
+      setPlayHistory(next);
+      AsyncStorage.setItem("aurelia.playHistory.v1", JSON.stringify(next)).catch(() => {});
+    });
+    return () => sub.remove();
+  }, []);
 
   // Observe the service-owned analytics repository.
   useEffect(() => {
@@ -2533,35 +2564,20 @@ export default function App() {
         await TrackPlayer.setVolume(volumeRef.current).catch(() => {});
         setSleepMin(0);
         toast("Sleep timer: paused");
-      } else if (left < 15000) {
+      } else {
         TrackPlayer.setVolume(
-          Math.max(0, volumeRef.current * (left / 15000)),
+          sleepFadeVolume({remainingMs: left, fadeMs: 30000, baseVolume: volumeRef.current}),
         ).catch(() => {});
       }
     }, 1000);
   };
 
-  const resolveQueueIndex = async (trackId) => {
-    const queue = await TrackPlayer.getQueue();
-    const id = String(trackId);
-
-    const matches = queue
-      .map((track, index) => ({
-        id: String(track.id),
-        index,
-      }))
-      .filter((track) => track.id === id);
-
-    if (matches.length !== 1) {
-      throw new Error(
-        "Queue entry is missing or ambiguous",
-      );
-    }
-
-    return {
-      queue,
-      index: matches[0].index,
-    };
+  const resolveQueueIndex = async (entry) => {
+    const queue = withEntryIds(await TrackPlayer.getQueue(), queueRef.current);
+    const target = entry && typeof entry === "object" ? entry : {id: entry};
+    const index = resolveEntryIndex(queue, target);
+    if (index < 0) throw new Error("Queue entry is missing or ambiguous");
+    return {queue, index};
   };
 
   const originalQueueRef = useRef([]);
@@ -3288,8 +3304,37 @@ export default function App() {
         />
       );
     }
+    if (chip === "History") {
+      return (
+        <View style={{flex: 1}}>
+          {pageHeader}
+          <HistorySection
+            entries={playHistory}
+            t={t}
+            onPlay={(entry) => {
+              const local = byId[String(entry.trackId)];
+              if (local) playTrackIn([local], local);
+              else toast("Online playback coming next");
+            }}
+            onQueue={(entry) => {
+              const local = byId[String(entry.trackId)];
+              if (local) { TrackPlayer.add(toPlayerTrack(local)).then(refreshQueue).catch(() => {}); toast("Added to queue"); }
+              else toast("Online playback coming next");
+            }}
+            onClear={() => Alert.alert("Clear history?", "Local and online plays will be removed.", [
+              {text: "Cancel", style: "cancel"},
+              {text: "Clear", style: "destructive", onPress: () => {
+                playHistoryRef.current = []; setPlayHistory([]);
+                AsyncStorage.removeItem("aurelia.playHistory.v1").catch(() => {});
+                toast("History cleared");
+              }},
+            ])}
+          />
+        </View>
+      );
+    }
     if (chip === "Queue") {
-      const qTracks = queue.map((q) => byId[String(q.id)] || q);
+      const qTracks = queue.map((q) => ({...(byId[String(q.id)] || q), entryId: q.entryId, source: q.source}));
       return (
         <FlatList
           ref={listRef}
@@ -3300,7 +3345,7 @@ export default function App() {
           windowSize={7}
           updateCellsBatchingPeriod={50}
           data={qTracks}
-          keyExtractor={(x, i) => `${x.id}-${i}`}
+          keyExtractor={(x, i) => x.entryId || `${x.id}-${i}`}
           contentContainerStyle={styles.listPad}
           ListHeaderComponent={
             <>
@@ -3371,14 +3416,14 @@ export default function App() {
               index={index}
               list={qTracks}
               t={t}
-              isCurrent={!!current && String(current.id) === String(item.id)}
+              isCurrent={!!current && (item.entryId && current.entryId ? item.entryId === current.entryId : String(current.id) === String(item.id))}
               isFav={favouriteIds.has(String(item.id))}
               compact={settings.compact}
               onDragState={setQueueDragging}
               onSkip={(track) => handleRowPlay(qTracks, track)}
 
               onRemove={(track) => runPlaybackOperation("queueEdit", async () => {
-                const r = await resolveQueueIndex(track.id);
+                const r = await resolveQueueIndex(track);
                 if (r.index < 0) return;
                 const removed = r.queue[r.index];
                 await TrackPlayer.remove(r.index);
@@ -3388,7 +3433,7 @@ export default function App() {
                 setTimeout(() => { if (undoRef.current === entry) setUndo(null); }, 5000);
               }).catch(() => toast("Queue operation failed"))}
               onReorder={(track, to) => runPlaybackOperation("queueEdit", async () => {
-                const r = await resolveQueueIndex(track.id);
+                const r = await resolveQueueIndex(track);
                 if (r.index < 0) return;
                 const target = Math.max(0, Math.min(r.queue.length - 1, to));
                 if (target !== r.index) { await TrackPlayer.move(r.index, target); await refreshQueue(); }
@@ -4145,6 +4190,27 @@ export default function App() {
                 </View>
                 <View style={styles.queueHead}>
                   <Text style={styles.queueTitle}>Queue</Text>
+                  <Pressable onPress={toggleShuffle} hitSlop={8} accessibilityRole="button" accessibilityLabel="Shuffle queue" style={{marginRight: 14}}>
+                    <Icon name="shuffle" size={20} color={shuffled ? "#E5322D" : "#FFFFFF"} />
+                  </Pressable>
+                  <Pressable onPress={cycleRepeat} hitSlop={8} accessibilityRole="button" accessibilityLabel="Repeat mode" style={{marginRight: 14}}>
+                    <Icon name="repeat" size={20} color={repeat !== RepeatMode.Off ? "#E5322D" : "#FFFFFF"} />
+                  </Pressable>
+                  <Pressable
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Save queue to playlist"
+                    style={{marginRight: 14}}
+                    onPress={() => {
+                      const ids = queue.map((q) => String(q.id)).filter((id) => byId[id]);
+                      if (!ids.length) { toast("Nothing local to save"); return; }
+                      const name = availablePlaylistName("Queue", playlists);
+                      const record = createPlaylistRecord(playlists, name, ids, Date.now());
+                      setPlaylists((prev) => [record, ...prev]);
+                      toast(`Saved as ${name}`);
+                    }}>
+                    <Text style={{color: "#FFFFFF", fontSize: 13, fontWeight: "700"}}>Save</Text>
+                  </Pressable>
                   <Pressable
                     onPress={() => runPlaybackOperation("queueEdit", async () => {
                       const idx = await TrackPlayer.getActiveTrackIndex();
@@ -4177,7 +4243,7 @@ export default function App() {
                 data={queue}
                 extraData={dragSlot}
                 scrollEnabled={!queueDragging}
-                keyExtractor={(item, index) => `${item.id}-${index}`}
+                keyExtractor={(item, index) => item.entryId || `${item.id}-${index}`}
                 initialScrollIndex={Math.max(
                   0,
                   queue.findIndex((q) => String(q.id) === String(current.id)) - 2,
@@ -4192,7 +4258,7 @@ export default function App() {
                     index={index}
                     list={queue}
                     t={t}
-                    isCurrent={String(item.id) === String(current.id)}
+                    isCurrent={item.entryId && current.entryId ? item.entryId === current.entryId : String(item.id) === String(current.id)}
                     isFav={favouriteIds.has(String(item.id))}
                     compact={settings.compact}
                     isPlaying={playing}
@@ -4213,14 +4279,14 @@ export default function App() {
                       closeQueueSheet();
                       if (String(track.id) === String(current.id)) return;
                       runPlaybackOperation("skip", async () => {
-                        const r = await resolveQueueIndex(track.id);
+                        const r = await resolveQueueIndex(track);
                         await TrackPlayer.skip(r.index >= 0 ? r.index : idx);
                         await TrackPlayer.play().catch(() => {});
                       }).catch(() => toast("Queue operation failed"));
                     }}
 
                     onRemove={(track) => runPlaybackOperation("queueEdit", async () => {
-                      const r = await resolveQueueIndex(track.id);
+                      const r = await resolveQueueIndex(track);
                       if (r.index < 0) return;
                       const removed = r.queue[r.index];
                       await TrackPlayer.remove(r.index);
@@ -4230,7 +4296,7 @@ export default function App() {
                       setTimeout(() => { if (undoRef.current === entry) setUndo(null); }, 5000);
                     }).catch(() => toast("Queue operation failed"))}
                     onReorder={(track, to) => runPlaybackOperation("queueEdit", async () => {
-                      const r = await resolveQueueIndex(track.id);
+                      const r = await resolveQueueIndex(track);
                       if (r.index < 0) return;
                       const target = Math.max(0, Math.min(r.queue.length - 1, to));
                       if (target !== r.index) { await TrackPlayer.move(r.index, target); await refreshQueue(); }

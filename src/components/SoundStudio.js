@@ -21,65 +21,45 @@ import {
   clampGain,
 } from "../services/equalizerUtils";
 
-function ResponseCurve({ state, accent, line }) {
+// Memoised, smoothed EQ curve. Band changes are discrete (+/- steps), so
+// the graph must never re-render per frame: static grid, Catmull-Rom sampled
+// polyline, coordinates rounded to 0.1dp so identical states produce an
+// identical points string and React can bail out. No dynamic SVG animation.
+const ResponseCurve = React.memo(function ResponseCurve({state, accent, line}) {
   const width = 300;
   const height = 108;
   const padding = 12;
-
-  const range = Math.max(
-    1,
-    Math.abs(state.minGainMb),
-    Math.abs(state.maxGainMb),
-  );
-
-  const points = state.bands.map((band, index) => ({
-    x: padding +
-      index * (width - padding * 2) /
-      Math.max(1, state.bands.length - 1),
-
-    y: height / 2 -
-      (band.gainMb / range) *
-      (height / 2 - padding),
+  const range = Math.max(1, Math.abs(state.minGainMb), Math.abs(state.maxGainMb));
+  const bands = state.bands;
+  const pts = bands.map((band, index) => ({
+    x: padding + index * (width - padding * 2) / Math.max(1, bands.length - 1),
+    y: height / 2 - (band.gainMb / range) * (height / 2 - padding),
   }));
-
+  const sampled = [];
+  const SAMPLES = 48;
+  for (let i = 0; i <= SAMPLES; i++) {
+    const pos = (i / SAMPLES) * (pts.length - 1);
+    const lo = Math.min(pts.length - 2, Math.floor(pos));
+    const t = pos - lo;
+    const p0 = pts[Math.max(0, lo - 1)], p1 = pts[lo], p2 = pts[lo + 1], p3 = pts[Math.min(pts.length - 1, lo + 2)];
+    const x = p1.x + (p2.x - p1.x) * t;
+    const y = 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t +
+      (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t * t +
+      (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t * t * t);
+    sampled.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  }
   return (
-    <Svg
-      width="100%"
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-    >
+    <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
       {[12, 54, 96].map(y => (
-        <Line
-          key={y}
-          x1={0}
-          y1={y}
-          x2={width}
-          y2={y}
-          stroke={line}
-          strokeDasharray="4 5"
-        />
+        <Line key={y} x1={0} y1={y} x2={width} y2={y} stroke={line} strokeDasharray="4 5" />
       ))}
-
-      <Polyline
-        points={points.map(p => `${p.x},${p.y}`).join(" ")}
-        fill="none"
-        stroke={accent}
-        strokeWidth={2}
-        strokeLinejoin="round"
-      />
-
-      {points.map((point, index) => (
-        <Circle
-          key={index}
-          cx={point.x}
-          cy={point.y}
-          r={4}
-          fill={accent}
-        />
+      <Polyline points={sampled.join(" ")} fill="none" stroke={accent} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      {pts.map((point, index) => (
+        <Circle key={index} cx={point.x.toFixed(1)} cy={point.y.toFixed(1)} r={4} fill={accent} />
       ))}
     </Svg>
   );
-}
+});
 
 export default function SoundStudio({
   theme,
