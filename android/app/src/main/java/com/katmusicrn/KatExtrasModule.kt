@@ -41,6 +41,8 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.UUID
+import android.net.wifi.WifiManager
 import kotlin.concurrent.thread
 
 class KatExtrasModule(private val react: ReactApplicationContext) :
@@ -112,22 +114,35 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
     @ReactMethod
     fun palette(uri: String?, promise: Promise) {
         thread {
+            var bitmap: Bitmap? = null
+            var small: Bitmap? = null
             try {
                 if (uri.isNullOrEmpty()) { promise.resolve(null); return@thread }
-                val bitmap = try {
-                    when {
-                        uri.startsWith("content://") || uri.startsWith("file://") ->
-                            react.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
-                        uri.startsWith("http") ->
-                            java.net.URL(uri).openStream().use { BitmapFactory.decodeStream(it) }
-                        else -> BitmapFactory.decodeFile(uri)
-                    }
-                } catch (e: Exception) { null } ?: run { promise.resolve(null); return@thread }
-                val small = Bitmap.createScaledBitmap(bitmap, 24, 24, true)
+                fun openStream(): InputStream? = when {
+                    uri.startsWith("content://") || uri.startsWith("file://") ->
+                        react.contentResolver.openInputStream(Uri.parse(uri))
+                    uri.startsWith("http") -> java.net.URL(uri).openStream()
+                    else -> FileInputStream(File(uri))
+                }
+                // Bounds first, then downsample: never decode full-size artwork
+                // just to build a 24x24 palette (OOM on large embedded art).
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    promise.resolve(null); return@thread
+                }
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 48 &&
+                       bounds.outHeight / (sample * 2) >= 48) sample *= 2
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                bitmap = openStream()?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                } ?: run { promise.resolve(null); return@thread }
+                small = Bitmap.createScaledBitmap(bitmap!!, 24, 24, true)
                 fun avg(y0: Int, y1: Int): String {
                     var r = 0L; var g = 0L; var b = 0L; var n = 0L
                     for (y in y0 until y1) for (x in 0 until 24) {
-                        val c = small.getPixel(x, y)
+                        val c = small!!.getPixel(x, y)
                         r += android.graphics.Color.red(c)
                         g += android.graphics.Color.green(c)
                         b += android.graphics.Color.blue(c); n++
@@ -140,7 +155,13 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
                 map.putString("mid", avg(8, 16))
                 map.putString("bottom", avg(16, 24))
                 promise.resolve(map)
-            } catch (e: Exception) { promise.resolve(null) }
+            } catch (_: Throwable) {
+                // Includes OutOfMemoryError, which Exception would not catch.
+                try { promise.resolve(null) } catch (_: Throwable) {}
+            } finally {
+                try { if (small !== bitmap) small?.recycle() } catch (_: Throwable) {}
+                try { bitmap?.recycle() } catch (_: Throwable) {}
+            }
         }
     }
 
@@ -204,8 +225,8 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
                 .setMediaInfo(info).setAutoplay(true).build()
             client.load(request).setResultCallback { result ->
                 if (result.status.isSuccess) promise.resolve(url)
-                else promise.reject("CAST",
-                    "Receiver refused the stream (${result.status.statusCode})")
+                else { CastServer.stop(); promise.reject("CAST",
+                    "Receiver refused the stream (${result.status.statusCode})") }
             }
         } catch (e: Exception) { promise.reject("CAST", e.message, e) }
     }
@@ -219,7 +240,7 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
             when (action) {
                 "play" -> client.play()
                 "pause" -> client.pause()
-                "stop" -> client.stop()
+                "stop" -> { client.stop(); CastServer.stop() }
             }
             promise.resolve(true)
         } catch (e: Exception) { promise.reject("CAST", e.message, e) }
@@ -254,6 +275,22 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
 
     init {
         PlaybackAudioSession.subscribe(playbackSessionListener)
+        // Close the LAN cast server as soon as the Cast session ends, so the
+        // track URL does not outlive the session that needed it.
+        try {
+            CastContext.getSharedInstance(react).sessionManager
+                .addSessionManagerListener(object : SessionManagerListener<CastSession> {
+                    override fun onSessionStarting(session: CastSession) {}
+                    override fun onSessionStarted(session: CastSession, sessionId: String) {}
+                    override fun onSessionStartFailed(session: CastSession, error: Int) { CastServer.stop() }
+                    override fun onSessionEnding(session: CastSession) { CastServer.stop() }
+                    override fun onSessionEnded(session: CastSession, error: Int) { CastServer.stop() }
+                    override fun onSessionResuming(session: CastSession, sessionId: String) {}
+                    override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {}
+                    override fun onSessionResumeFailed(session: CastSession, error: Int) { CastServer.stop() }
+                    override fun onSessionSuspended(session: CastSession, reason: Int) {}
+                }, CastSession::class.java)
+        } catch (_: Throwable) {}
     }
 
     private fun releaseEffects() {
@@ -874,15 +911,21 @@ class KatCastOptionsProvider :
     companion object { const val RECEIVER_ID = "CC1AD845" }
 }
 
-/** Tiny LAN HTTP server so a Cast receiver can stream the local file. */
+/** Tiny LAN HTTP server so a Cast receiver can stream the local file.
+ *  Each serve() mints a fresh random token; only /track/<token> is served,
+ *  everything else 404s. stop() (session end / stop / load failure) closes
+ *  the socket and invalidates the token. */
 object CastServer {
     private var server: ServerSocket? = null
-    private var source: String = ""
-    private var mime: String = "audio/mpeg"
+    @Volatile private var source: String = ""
+    @Volatile private var mime: String = "audio/mpeg"
+    @Volatile private var token: String = ""
 
+    @Synchronized
     fun serve(context: Context, src: String, type: String): String? {
         source = src
         mime = if (type.isNotEmpty()) type else "audio/mpeg"
+        token = UUID.randomUUID().toString()
         if (server == null || server!!.isClosed) {
             val socket = ServerSocket(0)
             server = socket
@@ -893,14 +936,36 @@ object CastServer {
                 }
             }
         }
-        val ip = lanIp() ?: return null
-        return "http://$ip:${server!!.localPort}/track"
+        val ip = wifiIp(context) ?: run { stop(); return null }
+        return "http://$ip:${server!!.localPort}/track/$token"
     }
 
-    private fun lanIp(): String? {
+    @Synchronized
+    fun stop() {
+        token = ""
+        source = ""
+        try { server?.close() } catch (_: Exception) {}
+        server = null
+    }
+
+    /** Wi-Fi interface address only — never mobile data / VPN interfaces. */
+    private fun wifiIp(context: Context): String? {
+        try {
+            @Suppress("DEPRECATION")
+            val wifi = context.applicationContext
+                .getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            val raw = wifi?.connectionInfo?.ipAddress ?: 0
+            if (raw != 0) {
+                return "${raw and 0xff}.${(raw shr 8) and 0xff}." +
+                    "${(raw shr 16) and 0xff}.${(raw shr 24) and 0xff}"
+            }
+        } catch (_: Exception) {}
+        // Fallback: wlan* interface only.
         val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
         for (iface in interfaces) {
             if (!iface.isUp || iface.isLoopback) continue
+            if (!iface.name.startsWith("wlan", ignoreCase = true)) continue
             for (addr in iface.inetAddresses) {
                 if (addr is Inet4Address && !addr.isLoopbackAddress)
                     return addr.hostAddress
@@ -931,6 +996,7 @@ object CastServer {
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
                 var rangeStart = 0L
                 var line = reader.readLine()
+                val requestPath = line?.split(" ")?.getOrNull(1) ?: ""
                 while (!line.isNullOrEmpty()) {
                     if (line.startsWith("Range:", true)) {
                         val match = Regex("bytes=(\\d+)-").find(line)
@@ -938,11 +1004,16 @@ object CastServer {
                     }
                     line = reader.readLine()
                 }
-                val opened = open(context)
                 val out = socket.getOutputStream()
+                val expected = "/track/$token"
+                if (token.isEmpty() || requestPath.substringBefore("?") != expected) {
+                    out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.flush(); socket.close(); return@thread
+                }
+                val opened = open(context)
                 if (opened == null) {
-                    out.write("HTTP/1.1 404 Not Found\r\n\r\n".toByteArray())
-                    socket.close(); return@thread
+                    out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.flush(); socket.close(); return@thread
                 }
                 val (stream, length) = opened
                 if (rangeStart > 0) stream.skip(rangeStart)

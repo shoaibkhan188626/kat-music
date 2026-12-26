@@ -32,7 +32,22 @@ Player stays dark in both themes; dark/light toggle in header + Settings.
 - Settings: dark/light toggle (also in header), compact rows, haptics, waveform
   animation, speed, rescan, import, clear history
 - Listening stats + library health (duplicates, lossless count)
-- No internet permission, no account, no ads. English UI, system toast.
+- No account, no ads. English UI, system toast.
+
+## Permissions (why each one exists)
+- `READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE` (≤ Android 12): scan your
+  on-device music library.
+- `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE(_MEDIA_PLAYBACK)`, `WAKE_LOCK`:
+  background playback with notification / lock-screen controls.
+- `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS`: the FFT waveform visualizer
+  reads the app's own playback audio session; nothing is recorded or sent.
+- `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
+  `CHANGE_WIFI_MULTICAST_STATE`: Cast discovery/streaming to your own
+  TV/speaker on your Wi-Fi (token-protected LAN server, closed when the
+  Cast session ends), online YouTube Music search/playback handoff, and
+  OTA update checks/downloads.
+- `REQUEST_INSTALL_PACKAGES`: install OTA updates you approve.
+- `VIBRATE`: haptics.
 
 ## Build
 JDK 17 + Android SDK 34. `cd android && ./gradlew assembleRelease`
