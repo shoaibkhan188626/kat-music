@@ -70,6 +70,7 @@ import { fmt, fmtSize, fmtDur, extOf, isLossless, formatBadge, qualityTier } fro
 import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, DIAL_SIZE, THEMES } from "./src/theme/tokens";
 
 import { setupPlayer } from "./src/services/playerSetup";
+import OnlineSearchSection from "./src/components/OnlineSearchSection";
 
 import {
   CHIPS,
@@ -89,6 +90,12 @@ import {
 import {recordPlay, validateHistory} from "./src/features/history/playHistory";
 import HistorySection from "./src/components/HistorySection";
 import {sleepFadeVolume} from "./src/features/playback/sleepFade";
+import CarMode from "./src/components/CarMode";
+import OfficialOnlinePlayer from "./src/components/OfficialOnlinePlayer";
+import {radioContinuation} from "./src/features/playback/smartQueue";
+import {encodeQueueCode, decodeQueueCode} from "./src/features/playback/listenTogether";
+import {wrappedStats} from "./src/features/insights/wrapped";
+import {fetchManifest, updateDecision} from "./src/features/ota/ota";
 
 import { calculateStatistics } from "./src/features/insights/statistics";
 
@@ -215,6 +222,10 @@ export default function App() {
   const [counts, setCounts] = useState({});
   const [recent, setRecent] = useState([]);
   const [playHistory, setPlayHistory] = useState([]);
+  const [onlineTrack, setOnlineTrack] = useState(null);
+  const [onlineQueue, setOnlineQueue] = useState([]);
+  const [carMode, setCarMode] = useState(false);
+  const [otaState, setOtaState] = useState(null); // {manifest, downloading}
   const playHistoryRef = useRef([]);
   const [lastPlayedAt, setLastPlayedAt] = useState({});
 
@@ -1844,6 +1855,150 @@ export default function App() {
       ),
     );
 
+  // Official online playback: handoff to YouTube Music, queue + history
+  // stay in Kat Music. No extraction, no fake native playback.
+  const recordOnlinePlay = useCallback((track) => {
+    const next = recordPlay(playHistoryRef.current, track);
+    playHistoryRef.current = next;
+    setPlayHistory(next);
+    AsyncStorage.setItem("aurelia.playHistory.v1", JSON.stringify(next)).catch(() => {});
+  }, []);
+  const openOnlineTrack = useCallback((track) => {
+    setOnlineTrack(track);
+    recordOnlinePlay(track);
+  }, [recordOnlinePlay]);
+  const queueOnlineTrack = useCallback((track) => {
+    setOnlineQueue((q) => [...q, track]);
+    toast("Added to online queue");
+  }, []);
+  const stepOnline = useCallback((dir) => {
+    setOnlineQueue((q) => {
+      if (!q.length) { toast("Online queue is empty"); return q; }
+      const [head, ...rest] = dir > 0 ? q : [q[q.length - 1], ...q.slice(0, -1)];
+      setTimeout(() => openOnlineTrack(head), 0);
+      return rest;
+    });
+  }, [openOnlineTrack]);
+
+  // Smart queue / radio: append related local tracks, never repeats.
+  const appendSmartRadio = useCallback(async (seed) => {
+    const base = seed || current;
+    if (!base) { toast("Play something first"); return 0; }
+    const picks = radioContinuation({
+      seed: base,
+      library: allTracks,
+      queueIds: queueRef.current.map((q) => q.id),
+      counts,
+      favourites: new Set(favs),
+      limit: 20,
+    });
+    if (!picks.length) { toast("No related tracks in library"); return 0; }
+    await TrackPlayer.add(picks.map(toPlayerTrack)).catch(() => {});
+    await refreshQueue();
+    toast(`Smart radio: +${picks.length} related`);
+    return picks.length;
+  }, [allTracks, counts, favs, current, refreshQueue]);
+
+  // Listen together: share/import queue codes (no server, no fake sync).
+  const shareQueueCode = useCallback(() => {
+    const list = queueRef.current.length ? queueRef.current : (current ? [current] : []);
+    if (!list.length) { toast("Queue is empty"); return; }
+    Share.share({ message: `Kat Music queue:\n${encodeQueueCode(list)}` }).catch(() => {});
+  }, [current]);
+  const importQueueCode = useCallback(() => {
+    setPrompt({
+      title: "Paste listen-together code",
+      value: "",
+      onSubmit: (value) => {
+        const entries = decodeQueueCode(String(value || "").trim());
+        if (!entries) { toast("Invalid queue code"); return; }
+        const local = entries.map((e) => byId[String(e.id)]).filter(Boolean);
+        const online = entries.filter((e) => String(e.id).startsWith("ytmusic:"))
+          .map((e) => ({
+            id: e.id, providerId: String(e.id).slice(8), source: "ytmusic",
+            title: e.title, artist: e.artist, album: "", duration: 0, artwork: null,
+            watchUrl: `https://music.youtube.com/watch?v=${String(e.id).slice(8)}`,
+          }));
+        if (online.length) setOnlineQueue((q) => [...q, ...online]);
+        if (local.length) playList(local, 0);
+        toast(`Queue imported: ${local.length} local, ${online.length} online`);
+      },
+    });
+  }, [byId, playList]);
+
+  // OTA (P0): check manifest, download APK, verify hash, launch installer.
+  const checkOta = useCallback(async (silent = false) => {
+    try {
+      const manifest = await fetchManifest();
+      const version = KatExtras && KatExtras.appVersion
+        ? await KatExtras.appVersion().catch(() => null) : null;
+      const decision = updateDecision(version ? version.versionCode : 0, manifest);
+      if (!decision.update) {
+        if (!silent) toast("Kat Music is up to date");
+        return;
+      }
+      setOtaState({ manifest, downloading: false });
+      Alert.alert(
+        `Update available: v${manifest.versionName}`,
+        manifest.notes || "A new Kat Music build is ready.",
+        [
+          { text: "Later", style: "cancel" },
+          { text: "Download & install", onPress: async () => {
+            try {
+              setOtaState({ manifest, downloading: true });
+              const path = `${RNFS.DownloadDirectoryPath}/kat-music-v${manifest.versionName}.apk`;
+              const result = await RNFS.downloadFile({ fromUrl: manifest.apkUrl, toFile: path }).promise;
+              if (result.statusCode !== 200) throw new Error(`download ${result.statusCode}`);
+              if (manifest.sha256) {
+                const hash = await RNFS.hash(path, "sha256");
+                if (String(hash).toLowerCase() !== manifest.sha256) {
+                  await RNFS.unlink(path).catch(() => {});
+                  throw new Error("hash mismatch");
+                }
+              }
+              await KatExtras.installApk(path);
+              toast("Tap Update to install");
+            } catch (e) {
+              toast("OTA download failed — try again on Wi-Fi");
+            } finally {
+              setOtaState(null);
+            }
+          } },
+        ],
+      );
+    } catch (e) {
+      if (!silent) toast("Could not check for updates");
+    }
+  }, []);
+
+  // Smart queue: when playback reaches the end, continue with related
+  // local tracks instead of stopping (repeat modes keep their behaviour).
+  useEffect(() => {
+    const sub = TrackPlayer.addEventListener(Event.PlaybackQueueEnded, async () => {
+      if (repeat !== RepeatMode.Off) return;
+      const added = await appendSmartRadio(current);
+      if (added) {
+        const q = await TrackPlayer.getQueue().catch(() => []);
+        if (q.length) {
+          await TrackPlayer.skip(q.length - added).catch(() => {});
+          await TrackPlayer.play().catch(() => {});
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [appendSmartRadio, current, repeat]);
+
+  // OTA auto-check: once a day, silent unless an update exists.
+  useEffect(() => {
+    AsyncStorage.getItem("aurelia.otaLastCheck.v1").then((raw) => {
+      const last = Number(raw) || 0;
+      if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+      AsyncStorage.setItem("aurelia.otaLastCheck.v1", String(Date.now())).catch(() => {});
+      checkOta(true);
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const togglePlay = async () => {
     haptic();
 
@@ -2441,6 +2596,10 @@ export default function App() {
           hint: "Format, size and file path",
           onPress: () => setDetails(track),
         },
+        { label: "Smart radio from this song", icon: "shuffle", onPress: () => appendSmartRadio(current) },
+        { label: "Car mode", icon: "play", onPress: () => setCarMode(true) },
+        { label: "Listen together: share queue", icon: "share", onPress: shareQueueCode },
+        { label: "Listen together: import code", icon: "plus", onPress: importQueueCode },
         {
           label: "Share",
           icon: "share",
@@ -3314,12 +3473,28 @@ export default function App() {
             onPlay={(entry) => {
               const local = byId[String(entry.trackId)];
               if (local) playTrackIn([local], local);
-              else toast("Online playback coming next");
+              else if (String(entry.trackId).startsWith("ytmusic:")) {
+                const providerId = String(entry.trackId).slice(8);
+                openOnlineTrack({
+                  id: entry.trackId, providerId, source: "ytmusic",
+                  title: entry.title, artist: entry.artist, album: entry.album,
+                  artwork: entry.artwork, duration: entry.duration,
+                  watchUrl: `https://music.youtube.com/watch?v=${providerId}`,
+                });
+              }
             }}
             onQueue={(entry) => {
               const local = byId[String(entry.trackId)];
               if (local) { TrackPlayer.add(toPlayerTrack(local)).then(refreshQueue).catch(() => {}); toast("Added to queue"); }
-              else toast("Online playback coming next");
+              else if (String(entry.trackId).startsWith("ytmusic:")) {
+                const providerId = String(entry.trackId).slice(8);
+                queueOnlineTrack({
+                  id: entry.trackId, providerId, source: "ytmusic",
+                  title: entry.title, artist: entry.artist, album: entry.album,
+                  artwork: entry.artwork, duration: entry.duration,
+                  watchUrl: `https://music.youtube.com/watch?v=${providerId}`,
+                });
+              }
             }}
             onClear={() => Alert.alert("Clear history?", "Local and online plays will be removed.", [
               {text: "Cancel", style: "cancel"},
@@ -4722,6 +4897,18 @@ export default function App() {
               Clear listening history
             </Text>
           </Pressable>
+          <Text style={[styles.section, { color: t.dim }]}>UPDATES</Text>
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={() => checkOta(false)}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Check for OTA update
+            </Text>
+            <Text style={{ color: t.dim }}>
+              {otaState && otaState.downloading ? "Downloading…" : `v${VERSION}`}
+            </Text>
+          </Pressable>
           <Text style={[styles.section, { color: t.dim }]}>ABOUT</Text>
           <Text style={{ color: t.dim, lineHeight: 21 }}>
             Aurelia v{VERSION} — React Native edition. Fully offline: your
@@ -4743,6 +4930,7 @@ export default function App() {
       counts={counts}
       lastPlayedAt={lastPlayedAt}
       stats={stats}
+      wrapped={wrappedStats({ history: playHistory, counts, tracksById: byId })}
       storageReady={storageReady}
       onClose={() => setShowStats(false)}
       onPlay={(list, track) => {
@@ -4846,6 +5034,12 @@ export default function App() {
             onAction={() => setQuery("")}
           />
         )}
+        <OnlineSearchSection
+          query={query}
+          theme={t}
+          onPressTrack={openOnlineTrack}
+          onQueueTrack={queueOnlineTrack}
+        />
       </ScrollView>
     );
   };
@@ -5530,6 +5724,24 @@ export default function App() {
         </Pressable>
       </Modal>
 
+      <OfficialOnlinePlayer
+        track={onlineTrack}
+        queue={onlineQueue}
+        onClose={() => setOnlineTrack(null)}
+        onNext={() => stepOnline(1)}
+        onPrev={() => stepOnline(-1)}
+        onQueue={queueOnlineTrack}
+      />
+      <Modal visible={carMode} animationType="fade" onRequestClose={() => setCarMode(false)}>
+        <CarMode
+          track={current}
+          playing={playing}
+          onToggle={togglePlay}
+          onNext={() => TrackPlayer.skipToNext().catch(() => {})}
+          onPrev={() => TrackPlayer.skipToPrevious().catch(() => {})}
+          onClose={() => setCarMode(false)}
+        />
+      </Modal>
       <Modal
         visible={!!lyrics}
         transparent

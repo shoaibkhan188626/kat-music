@@ -3,7 +3,7 @@ import { Dimensions } from "react-native";
 const CORAL = "#D8B978"; // Aurelia champagne gold
 const GOLD_SOFT = "rgba(216,185,120,0.12)";
 const DESTRUCTIVE = "#EF4444";
-const VERSION = "15.8.0";
+const VERSION = "15.9.0";
 // Bauhaus player (v15.8.0): true black, pure geometry, one red accent.
 // No blurred-artwork backdrop, no glass, no decoration.
 const PLAYER_SHADE = "#000000";

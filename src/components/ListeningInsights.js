@@ -315,6 +315,7 @@ export default function ListeningInsights({
   storageReady,
   onClose,
   onPlay,
+  wrapped,
 }) {
   const [period, setPeriod] = useState(7);
   const [metric, setMetric] = useState("seconds");
@@ -469,6 +470,30 @@ export default function ListeningInsights({
               />
             </View>
           </Panel>
+
+          {!!wrapped && (
+            <>
+              <Section theme={theme}>WRAPPED</Section>
+              <Panel theme={theme}>
+                <View style={styles.metricRow}>
+                  <Metric label="Total plays" value={number(wrapped.totalPlays)} theme={theme} />
+                  <Metric label="Online plays" value={number(wrapped.online)} theme={theme} />
+                  <Metric label="Local plays" value={number(wrapped.local)} theme={theme} />
+                </View>
+                {!!wrapped.topArtists.length && (
+                  <Text style={{ color: theme.text, marginTop: 14, lineHeight: 22 }}>
+                    Top artist: {wrapped.topArtists[0].artist} ({wrapped.topArtists[0].plays} plays)
+                    {wrapped.topArtists.slice(1).map((a) => `\n${a.artist} · ${a.plays}`).join("")}
+                  </Text>
+                )}
+                {!!wrapped.topTracks.length && (
+                  <Text style={{ color: theme.dim, marginTop: 10, lineHeight: 22 }}>
+                    {wrapped.topTracks.map((x, i) => `${i + 1}. ${x.title} · ${x.plays}`).join("\n")}
+                  </Text>
+                )}
+              </Panel>
+            </>
+          )}
 
           <Section theme={theme}>LISTENING ACTIVITY</Section>
 

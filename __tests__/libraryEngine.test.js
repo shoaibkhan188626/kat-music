@@ -171,6 +171,8 @@ describe("Playback queue utilities", () => {
 
     expect(toPlayerTrack(track)).toEqual({
       id: "42",
+      entryId: expect.any(String),
+      source: "local",
       url: track.url,
       title: "Song",
       artist: "Artist",

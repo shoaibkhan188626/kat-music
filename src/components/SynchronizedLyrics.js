@@ -20,6 +20,7 @@ import {
 import {
   findActiveLyric,
 } from "../features/lyrics/lyricsEngine";
+import { activeLine } from "../features/lyrics/karaoke";
 
 export default function SynchronizedLyrics({
   lyrics,
@@ -126,7 +127,7 @@ export default function SynchronizedLyrics({
           fontWeight: "700",
         }}>
           {matches
-            ? "SYNCHRONIZED LYRICS"
+            ? "KARAOKE · SYNCHRONIZED LYRICS"
             : "LYRICS PREVIEW"}
         </Text>
 

@@ -13,6 +13,8 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
 import com.doublesymmetry.kotlinaudio.players.PlaybackAudioSession
 import android.net.Uri
+import android.content.Intent
+import androidx.core.content.FileProvider
 import androidx.mediarouter.app.MediaRouteChooserDialog
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
@@ -45,6 +47,37 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
     ReactContextBaseJavaModule(react) {
 
     override fun getName() = "KatExtras"
+
+    // ---------- OTA update ----------
+    @ReactMethod
+    fun appVersion(promise: Promise) {
+        try {
+            val info = react.packageManager.getPackageInfo(react.packageName, 0)
+            val map = Arguments.createMap()
+            map.putString("versionName", info.versionName ?: "")
+            map.putInt("versionCode",
+                if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt()
+                else @Suppress("DEPRECATION") info.versionCode)
+            promise.resolve(map)
+        } catch (e: Exception) { promise.reject("OTA", e.message, e) }
+    }
+
+    @ReactMethod
+    fun installApk(path: String, promise: Promise) {
+        try {
+            val file = File(path)
+            if (!file.exists()) { promise.reject("OTA", "APK not found"); return }
+            val uri = FileProvider.getUriForFile(
+                react, react.packageName + ".fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            react.startActivity(intent)
+            promise.resolve(true)
+        } catch (e: Exception) { promise.reject("OTA", e.message, e) }
+    }
 
     // ---------- widget ----------
     @ReactMethod

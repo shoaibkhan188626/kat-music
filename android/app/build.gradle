@@ -94,8 +94,8 @@ android {
         applicationId "com.kat.music.rn"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 38
-        versionName "15.8.1"
+        versionCode 40
+        versionName "15.9.0"
     }
     signingConfigs {
         release {

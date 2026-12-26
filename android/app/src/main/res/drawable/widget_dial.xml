@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bauhaus dial ring: white ring, red arc segment, square marker -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="ring" android:innerRadiusRatio="2.4" android:thicknessRatio="9" android:useLevel="false">
+            <solid android:color="#FFFFFF" />
+        </shape>
+    </item>
+    <item android:top="2dp" android:start="2dp" android:end="2dp" android:bottom="2dp">
+        <shape android:shape="ring" android:innerRadiusRatio="2.4" android:thicknessRatio="9" android:useLevel="true">
+            <solid android:color="#E5322D" />
+        </shape>
+    </item>
+</layer-list>
