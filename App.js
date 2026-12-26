@@ -70,6 +70,7 @@ import { fmt, fmtSize, fmtDur, extOf, isLossless, formatBadge, qualityTier } fro
 import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, DIAL_SIZE, THEMES } from "./src/theme/tokens";
 
 import { setupPlayer } from "./src/services/playerSetup";
+import OnlineSearchSection from "./src/components/OnlineSearchSection";
 
 import {
   CHIPS,
@@ -4780,6 +4781,13 @@ export default function App() {
             onAction={() => setQuery("")}
           />
         )}
+        <OnlineSearchSection
+          query={query}
+          theme={t}
+          onPressTrack={(track) =>
+            toast(`${track.title} — online playback coming next`)
+          }
+        />
       </ScrollView>
     );
   };
