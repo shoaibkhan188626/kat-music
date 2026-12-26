@@ -1,0 +1,30 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/splash_knot">
+    <target android:name="r0l0">
+        <animation android:animation="@animator/splash_trim_0"/>
+    </target>
+    <target android:name="r0l1">
+        <animation android:animation="@animator/splash_trim_0"/>
+    </target>
+    <target android:name="r0l2">
+        <animation android:animation="@animator/splash_trim_0"/>
+    </target>
+    <target android:name="r1l0">
+        <animation android:animation="@animator/splash_trim_1"/>
+    </target>
+    <target android:name="r1l1">
+        <animation android:animation="@animator/splash_trim_1"/>
+    </target>
+    <target android:name="r1l2">
+        <animation android:animation="@animator/splash_trim_1"/>
+    </target>
+    <target android:name="r2l0">
+        <animation android:animation="@animator/splash_trim_2"/>
+    </target>
+    <target android:name="r2l1">
+        <animation android:animation="@animator/splash_trim_2"/>
+    </target>
+    <target android:name="r2l2">
+        <animation android:animation="@animator/splash_trim_2"/>
+    </target>
+</animated-vector>
