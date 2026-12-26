@@ -1,4 +1,4 @@
-import { Image } from 'react-native';
+import { Image } from "react-native";
 import { STORAGE_KEYS } from "./src/storage/keys";
 import {
   createAccentTheme,
@@ -10,9 +10,7 @@ import SoundStudio from "./src/components/SoundStudio";
 import PlaylistManager from "./src/components/PlaylistManager";
 import ListeningInsights from "./src/components/ListeningInsights";
 
-import {
-  buildSmartPlaylists,
-} from "./src/features/playlists/smartPlaylists";
+import { buildSmartPlaylists } from "./src/features/playlists/smartPlaylists";
 
 import {
   MAX_PLAYLIST_FILE_BYTES,
@@ -33,9 +31,7 @@ import {
   movePlaylistTrack,
   setPlaylistDescription,
 } from "./src/features/playlists/playlistEngine";
-import LyricsManager, {
-  lyricsStore,
-} from "./src/components/LyricsManager";
+import LyricsManager, { lyricsStore } from "./src/components/LyricsManager";
 
 import {
   loadLocalLyrics,
@@ -65,12 +61,35 @@ import {
   isPlaybackBusy,
 } from "./src/services/playbackCoordinator";
 
-import { fmt, fmtSize, fmtDur, extOf, isLossless, formatBadge, qualityTier } from "./src/utils/formatters";
+import {
+  fmt,
+  fmtSize,
+  fmtDur,
+  extOf,
+  isLossless,
+  formatBadge,
+  qualityTier,
+} from "./src/utils/formatters";
 
-import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, DIAL_SIZE, THEMES } from "./src/theme/tokens";
+import {
+  CORAL,
+  GOLD_SOFT,
+  DESTRUCTIVE,
+  VERSION,
+  PLAYER_SHADE,
+  BAUHAUS_RED,
+  PLAYER_H,
+  PLAYER_W,
+  DIAL_SIZE,
+  THEMES,
+} from "./src/theme/tokens";
 
 import { setupPlayer } from "./src/services/playerSetup";
-import {initialOnline, onlineQueueReducer, validOnline} from "./src/features/online/onlineQueue";
+import {
+  initialOnline,
+  onlineQueueReducer,
+  validOnline,
+} from "./src/features/online/onlineQueue";
 import OnlineSearchSection from "./src/components/OnlineSearchSection";
 
 import {
@@ -88,31 +107,39 @@ import {
   withEntryIds,
   resolveEntryIndex,
 } from "./src/features/playback/queueUtils";
-import {recordPlay, validateHistory} from "./src/features/history/playHistory";
+import {
+  recordPlay,
+  validateHistory,
+} from "./src/features/history/playHistory";
 import HistorySection from "./src/components/HistorySection";
-import {sleepFadeVolume} from "./src/features/playback/sleepFade";
+import { sleepFadeVolume } from "./src/features/playback/sleepFade";
 import CarMode from "./src/components/CarMode";
 import OfflineAudioSheet from "./src/components/OfflineAudioSheet";
 import DownloadQualitySheet from "./src/components/DownloadQualitySheet";
-import {offlineTrack, addOfflineTrack} from "./src/features/downloads/offlineAudio";
-import {directAudio} from "./src/features/online/nativeSource";
+import {
+  offlineTrack,
+  addOfflineTrack,
+} from "./src/features/downloads/offlineAudio";
+import { directAudio } from "./src/features/online/nativeSource";
 import OfficialOnlinePlayer from "./src/components/OfficialOnlinePlayer";
-import {radioContinuation} from "./src/features/playback/smartQueue";
-import {encodeQueueCode, decodeQueueCode} from "./src/features/playback/listenTogether";
-import {wrappedStats} from "./src/features/insights/wrapped";
-import {fetchManifest, updateDecision} from "./src/features/ota/ota";
+import { radioContinuation } from "./src/features/playback/smartQueue";
+import {
+  encodeQueueCode,
+  decodeQueueCode,
+} from "./src/features/playback/listenTogether";
+import { wrappedStats } from "./src/features/insights/wrapped";
+import { fetchManifest, updateDecision } from "./src/features/ota/ota";
 
 import { calculateStatistics } from "./src/features/insights/statistics";
 
-import {
-  createListeningHistory,
-} from "./src/features/insights/listeningHistory";
+import { createListeningHistory } from "./src/features/insights/listeningHistory";
+
+import { analyticsStore } from "./src/services/analyticsStore";
 
 import {
-  analyticsStore,
-} from "./src/services/analyticsStore";
-
-import { ArtworkImage, BauhausArtwork } from "./src/components/ArtworkComponents";
+  ArtworkImage,
+  BauhausArtwork,
+} from "./src/components/ArtworkComponents";
 
 import MiniProgress from "./src/components/MiniProgress";
 
@@ -177,8 +204,6 @@ import {
 import RNFS from "react-native-fs";
 import Icon from "./src/icons";
 
-
-
 import LineIcon, { HopDots } from "./src/components/LineIcons";
 
 import {
@@ -186,6 +211,7 @@ import {
   normalizePreset,
   getPresetLabel,
 } from "./src/services/equalizer";
+import { streamTrack } from "./src/services/nativeStreaming";
 
 const { KatLibrary, KatExtras } = NativeModules;
 const sessionEqualizer = createSessionEqualizer(KatExtras);
@@ -222,21 +248,22 @@ export default function App() {
   const playlistImportBusyRef = useRef(false);
 
   const managedPlaylist = playlists.find(
-    item => item.id === managedPlaylistId,
+    (item) => item.id === managedPlaylistId,
   );
   const [counts, setCounts] = useState({});
   const [recent, setRecent] = useState([]);
   const [playHistory, setPlayHistory] = useState([]);
-  const [online, dispatchOnline] = React.useReducer(onlineQueueReducer, initialOnline);
+  const [online, dispatchOnline] = React.useReducer(
+    onlineQueueReducer,
+    initialOnline,
+  );
   const [searchOnline, setSearchOnline] = useState(false);
   const [carMode, setCarMode] = useState(false);
   const [otaState, setOtaState] = useState(null); // {manifest, downloading}
   const playHistoryRef = useRef([]);
   const [lastPlayedAt, setLastPlayedAt] = useState({});
 
-  const listeningHistoryRef = useRef(
-    createListeningHistory(),
-  );
+  const listeningHistoryRef = useRef(createListeningHistory());
 
   // Analytics persistence is owned by the playback service.
   const [settings, setSettings] = useState({
@@ -252,23 +279,23 @@ export default function App() {
   });
 
   const t = useMemo(
-    () => createAccentTheme(
-      dark ? THEMES.dark : THEMES.light,
-      settings.accentColor,
-    ),
+    () =>
+      createAccentTheme(
+        dark ? THEMES.dark : THEMES.light,
+        settings.accentColor,
+      ),
     [dark, settings.accentColor],
   );
 
   const playerAccent = useMemo(
-    () => settings.accentColor
-      ? readableAccent(settings.accentColor, PLAYER_SHADE)
-      : BAUHAUS_RED,
+    () =>
+      settings.accentColor
+        ? readableAccent(settings.accentColor, PLAYER_SHADE)
+        : BAUHAUS_RED,
     [settings.accentColor],
   );
 
-  const playerControlAccent = settings.accentColor
-    ? playerAccent
-    : "#D8B978";
+  const playerControlAccent = settings.accentColor ? playerAccent : "#D8B978";
 
   const [storageReady, setStorageReady] = useState(false);
   const storageReadyRef = useRef(false);
@@ -279,9 +306,7 @@ export default function App() {
   const eqRequestRef = useRef(0);
   const eqRestoreKeyRef = useRef(null);
 
-  const eqRetryBudgetRef = useRef(
-    createRetryBudget(3, 500),
-  );
+  const eqRetryBudgetRef = useRef(createRetryBudget(3, 500));
 
   const eqRetryTimerRef = useRef(null);
 
@@ -337,7 +362,7 @@ export default function App() {
     };
   }, []);
 
-  const applyEqualizerPreset = async preset => {
+  const applyEqualizerPreset = async (preset) => {
     if (!storageReadyRef.current) {
       toast("Audio settings are still loading");
       return;
@@ -374,15 +399,12 @@ export default function App() {
 
       if (
         request !== eqRequestRef.current ||
-        !sameAudioSession(
-          session,
-          audioSessionRef.current,
-        )
+        !sameAudioSession(session, audioSessionRef.current)
       ) {
         return;
       }
 
-      setSettings(previous => ({
+      setSettings((previous) => ({
         ...previous,
         eq: preset,
       }));
@@ -411,10 +433,7 @@ export default function App() {
     }
   };
 
-  const runStudioOperation = async (
-    operation,
-    { readOnly = false } = {},
-  ) => {
+  const runStudioOperation = async (operation, { readOnly = false } = {}) => {
     if (
       eqBusyRef.current ||
       !storageReadyRef.current ||
@@ -451,24 +470,22 @@ export default function App() {
   };
 
   const loadStudio = () =>
-    runStudioOperation(async session => {
-      const state = await customEqualizer.read(session);
+    runStudioOperation(
+      async (session) => {
+        const state = await customEqualizer.read(session);
 
-      if (
-        sameAudioSession(
-          session,
-          audioSessionRef.current,
-        )
-      ) {
-        setEqState(state);
-      }
-    }, { readOnly: true });
+        if (sameAudioSession(session, audioSessionRef.current)) {
+          setEqState(state);
+        }
+      },
+      { readOnly: true },
+    );
 
-  const selectStudioPreset = preset =>
-    runStudioOperation(async session => {
+  const selectStudioPreset = (preset) =>
+    runStudioOperation(async (session) => {
       await equalizer.applyPreset(preset, session);
 
-      setSettings(previous => ({
+      setSettings((previous) => ({
         ...previous,
         eq: preset,
       }));
@@ -477,17 +494,13 @@ export default function App() {
     });
 
   const changeStudioBand = (index, gainMb) =>
-    runStudioOperation(async session => {
-      const state = await customEqualizer.setBand(
-        index,
-        gainMb,
-        session,
-      );
+    runStudioOperation(async (session) => {
+      const state = await customEqualizer.setBand(index, gainMb, session);
       const profile = createCustomProfile(state);
 
       setEqState(state);
 
-      setSettings(previous => ({
+      setSettings((previous) => ({
         ...previous,
         eq: "custom",
         customEq: profile,
@@ -495,7 +508,7 @@ export default function App() {
     });
 
   const restoreStudioProfile = () =>
-    runStudioOperation(async session => {
+    runStudioOperation(async (session) => {
       if (!isValidCustomProfile(settings.customEq)) {
         throw new Error("No valid custom profile");
       }
@@ -507,19 +520,19 @@ export default function App() {
 
       setEqState(state);
 
-      setSettings(previous => ({
+      setSettings((previous) => ({
         ...previous,
         eq: "custom",
       }));
     });
 
   const resetStudio = () =>
-    runStudioOperation(async session => {
+    runStudioOperation(async (session) => {
       const state = await customEqualizer.reset(session);
 
       setEqState(state);
 
-      setSettings(previous => ({
+      setSettings((previous) => ({
         ...previous,
         eq: "flat",
       }));
@@ -553,23 +566,29 @@ export default function App() {
     setPlayerQueueOpen(true);
     requestAnimationFrame(() => {
       Animated.timing(queueSheetY, {
-        toValue: 0, duration: 300,
-        easing: Easing.out(Easing.cubic), useNativeDriver: true,
+        toValue: 0,
+        duration: 300,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
       }).start();
     });
   }, [queueSheetY]);
   const closeQueueSheet = useCallback(() => {
     Animated.timing(queueSheetY, {
-      toValue: PLAYER_H, duration: 260,
-      easing: Easing.in(Easing.cubic), useNativeDriver: true,
-    }).start(({finished}) => { if (finished) setPlayerQueueOpen(false); });
+      toValue: PLAYER_H,
+      duration: 260,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setPlayerQueueOpen(false);
+    });
   }, [queueSheetY]);
   // Swipe-down-to-close via touch observation on the sheet header
   // (PanResponder capture proved unreliable against header Pressables).
   const queueHeaderTouchRef = useRef(null);
   const queueHeaderHandlers = {
     onTouchStart: (e) => {
-      queueHeaderTouchRef.current = {y: e.nativeEvent.pageY, dy: 0};
+      queueHeaderTouchRef.current = { y: e.nativeEvent.pageY, dy: 0 };
     },
     onTouchMove: (e) => {
       const start = queueHeaderTouchRef.current;
@@ -585,39 +604,57 @@ export default function App() {
         closeQueueSheet();
       } else if (start.dy > 4) {
         Animated.spring(queueSheetY, {
-          toValue: 0, useNativeDriver: true, speed: 22, bounciness: 3,
+          toValue: 0,
+          useNativeDriver: true,
+          speed: 22,
+          bounciness: 3,
         }).start();
       }
     },
     onTouchCancel: () => {
       queueHeaderTouchRef.current = null;
       Animated.spring(queueSheetY, {
-        toValue: 0, useNativeDriver: true, speed: 22, bounciness: 3,
+        toValue: 0,
+        useNativeDriver: true,
+        speed: 22,
+        bounciness: 3,
       }).start();
     },
   };
-  const queueSheetPan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) =>
-      g.dy > 10 && g.dy > Math.abs(g.dx) * 1.2,
-    onPanResponderMove: (_, g) => queueSheetY.setValue(Math.max(0, g.dy)),
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 90 || g.vy > 0.6) {
-        Animated.timing(queueSheetY, {
-          toValue: PLAYER_H, duration: 220,
-          easing: Easing.in(Easing.cubic), useNativeDriver: true,
-        }).start(({finished}) => { if (finished) setPlayerQueueOpen(false); });
-      } else {
+  const queueSheetPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        g.dy > 10 && g.dy > Math.abs(g.dx) * 1.2,
+      onPanResponderMove: (_, g) => queueSheetY.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 90 || g.vy > 0.6) {
+          Animated.timing(queueSheetY, {
+            toValue: PLAYER_H,
+            duration: 220,
+            easing: Easing.in(Easing.cubic),
+            useNativeDriver: true,
+          }).start(({ finished }) => {
+            if (finished) setPlayerQueueOpen(false);
+          });
+        } else {
+          Animated.spring(queueSheetY, {
+            toValue: 0,
+            useNativeDriver: true,
+            speed: 22,
+            bounciness: 3,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
         Animated.spring(queueSheetY, {
-          toValue: 0, useNativeDriver: true, speed: 22, bounciness: 3,
+          toValue: 0,
+          useNativeDriver: true,
+          speed: 22,
+          bounciness: 3,
         }).start();
-      }
-    },
-    onPanResponderTerminate: () => {
-      Animated.spring(queueSheetY, {
-        toValue: 0, useNativeDriver: true, speed: 22, bounciness: 3,
-      }).start();
-    },
-  })).current;
+      },
+    }),
+  ).current;
   const playerDragX = useRef(new Animated.Value(0)).current;
   const playerAxisRef = useRef(null);
   // Own native-driver slide over a transparent modal: the stock Modal
@@ -736,7 +773,7 @@ export default function App() {
     lyricsRequestRef.current = createLyricsRequestGate();
   }
 
-  const setLyrics = value => {
+  const setLyrics = (value) => {
     if (value === null) {
       lyricsRequestRef.current.cancel();
     }
@@ -749,7 +786,9 @@ export default function App() {
   }, []);
   const [offlineOpen, setOfflineOpen] = useState(false);
   const [copyTrack, setCopyTrack] = useState(null);
-  useEffect(() => { if (!playerOpen) setCopyTrack(null); }, [playerOpen]);
+  useEffect(() => {
+    if (!playerOpen) setCopyTrack(null);
+  }, [playerOpen]);
   const [showSettings, setShowSettings] = useState(false);
   const settingsScrollRef = useRef(null);
   const studioYRef = useRef(0);
@@ -829,16 +868,16 @@ export default function App() {
     [imported, tracks],
   );
 
-  const byId = useMemo(
-    () => buildTrackIndex(allTracks),
-    [allTracks],
-  );
+  const byId = useMemo(() => buildTrackIndex(allTracks), [allTracks]);
   const current = active ? byId[String(active.id)] || active : null;
   useEffect(() => {
     if (current && !playerOpen) {
       miniSlide.setValue(80);
       Animated.spring(miniSlide, {
-        toValue: 0, useNativeDriver: true, speed: 18, bounciness: 4,
+        toValue: 0,
+        useNativeDriver: true,
+        speed: 18,
+        bounciness: 4,
       }).start();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -851,42 +890,48 @@ export default function App() {
     let timer = null;
     const uri = current ? current.artwork : null;
     if (!uri || !KatExtras || !KatExtras.palette) return undefined;
-    KatExtras.palette(uri).then((pal) => {
-      if (!alive || !pal) return;
-      setArtworkPalette(pal);
-      if (!settings.accentColor && pal.mid) {
-        const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-        const raw = hex(pal.mid); const mx = Math.max(...raw, 1); const boost = (v) => Math.min(255, Math.round(v / mx * 235));
-        const from = hex(accentFromRef.current);
-        const to = raw.map(boost);
-        const start = Date.now();
-        timer = setInterval(() => {
-          const k = Math.min(1, (Date.now() - start) / 900);
-          const c = from.map((v, i) => Math.round(v + (to[i] - v) * k));
-          const next = "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
-          accentFromRef.current = next;
-          setAnimatedAccent(next);
-          if (k >= 1) clearInterval(timer);
-        }, 50);
-      }
-    }).catch(() => {});
-    return () => { alive = false; if (timer) clearInterval(timer); };
+    KatExtras.palette(uri)
+      .then((pal) => {
+        if (!alive || !pal) return;
+        setArtworkPalette(pal);
+        if (!settings.accentColor && pal.mid) {
+          const hex = (h) =>
+            [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+          const raw = hex(pal.mid);
+          const mx = Math.max(...raw, 1);
+          const boost = (v) => Math.min(255, Math.round((v / mx) * 235));
+          const from = hex(accentFromRef.current);
+          const to = raw.map(boost);
+          const start = Date.now();
+          timer = setInterval(() => {
+            const k = Math.min(1, (Date.now() - start) / 900);
+            const c = from.map((v, i) => Math.round(v + (to[i] - v) * k));
+            const next =
+              "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+            accentFromRef.current = next;
+            setAnimatedAccent(next);
+            if (k >= 1) clearInterval(timer);
+          }, 50);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      if (timer) clearInterval(timer);
+    };
   }, [current && current.id, settings.accentColor]);
 
-
-  const favouriteIds = useMemo(
-    () => new Set(favs),
-    [favs],
-  );
+  const favouriteIds = useMemo(() => new Set(favs), [favs]);
 
   const smartPlaylists = useMemo(
-    () => buildSmartPlaylists({
-      tracks: allTracks,
-      favourites: favs,
-      counts,
-      recent,
-      lastPlayedAt,
-    }),
+    () =>
+      buildSmartPlaylists({
+        tracks: allTracks,
+        favourites: favs,
+        counts,
+        recent,
+        lastPlayedAt,
+      }),
     [allTracks, favs, counts, recent, lastPlayedAt],
   );
 
@@ -902,12 +947,9 @@ export default function App() {
     }
 
     const useCustom =
-      settings.eq === "custom" &&
-      isValidCustomProfile(settings.customEq);
+      settings.eq === "custom" && isValidCustomProfile(settings.customEq);
 
-    const preset = useCustom
-      ? "custom"
-      : normalizePreset(settings.eq);
+    const preset = useCustom ? "custom" : normalizePreset(settings.eq);
 
     const session = audioSession;
 
@@ -976,31 +1018,22 @@ export default function App() {
 
         if (
           delay !== null &&
-          sameAudioSession(
-            session,
-            audioSessionRef.current,
-          )
+          sameAudioSession(session, audioSessionRef.current)
         ) {
           eqRetryTimerRef.current = setTimeout(() => {
             if (
               eqRestoreKeyRef.current === key &&
-              sameAudioSession(
-                session,
-                audioSessionRef.current,
-              )
+              sameAudioSession(session, audioSessionRef.current)
             ) {
               eqRestoreKeyRef.current = null;
-              setEqRetryTick(previous => previous + 1);
+              setEqRetryTick((previous) => previous + 1);
             }
           }, delay);
         } else {
           eqRestoreKeyRef.current = null;
         }
 
-        console.warn(
-          "[Aurelia] Equalizer restoration failed",
-          error,
-        );
+        console.warn("[Aurelia] Equalizer restoration failed", error);
       } finally {
         eqBusyRef.current = false;
         setEqBusy(false);
@@ -1096,54 +1129,58 @@ export default function App() {
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
   const skipLockRef = useRef(0);
-  const skipBy = useCallback((dir) => runPlaybackOperation("skip", async () => {
-    const now = Date.now();
-    if (now - skipLockRef.current < 700) {
-      return;
-    }
-    skipLockRef.current = now;
-    skipDirection = dir;
-    try {
-      const [idx, q, st] = await Promise.all([
-        TrackPlayer.getActiveTrackIndex().catch(() => null),
-        TrackPlayer.getQueue().catch(() => []),
-        TrackPlayer.getPlaybackState().catch(() => null),
-      ]);
-      if (idx === null || idx === undefined || !q.length) {
-        skipLockRef.current = 0;
-        return;
-      }
-      let target = idx + dir;
-      if (target >= q.length) {
-        if (repeatRef.current === RepeatMode.Queue) {
-          target = 0;
-        } else {
-          toast("Last song in queue");
-          skipLockRef.current = 0;
+  const skipBy = useCallback(
+    (dir) =>
+      runPlaybackOperation("skip", async () => {
+        const now = Date.now();
+        if (now - skipLockRef.current < 700) {
           return;
         }
-      }
-      if (target < 0) {
-        if (repeatRef.current === RepeatMode.Queue) {
-          target = q.length - 1;
-        } else {
-          toast("First song in queue");
+        skipLockRef.current = now;
+        skipDirection = dir;
+        try {
+          const [idx, q, st] = await Promise.all([
+            TrackPlayer.getActiveTrackIndex().catch(() => null),
+            TrackPlayer.getQueue().catch(() => []),
+            TrackPlayer.getPlaybackState().catch(() => null),
+          ]);
+          if (idx === null || idx === undefined || !q.length) {
+            skipLockRef.current = 0;
+            return;
+          }
+          let target = idx + dir;
+          if (target >= q.length) {
+            if (repeatRef.current === RepeatMode.Queue) {
+              target = 0;
+            } else {
+              toast("Last song in queue");
+              skipLockRef.current = 0;
+              return;
+            }
+          }
+          if (target < 0) {
+            if (repeatRef.current === RepeatMode.Queue) {
+              target = q.length - 1;
+            } else {
+              toast("First song in queue");
+              skipLockRef.current = 0;
+              return;
+            }
+          }
+          const wasPlaying =
+            st && (st.state === State.Playing || st.state === State.Buffering);
+          await TrackPlayer.skip(target);
+          if (wasPlaying) {
+            await TrackPlayer.play().catch(() => {});
+          }
+        } catch (error) {
           skipLockRef.current = 0;
-          return;
+          console.warn("[Aurelia] Skip failed", error);
+          toast("Unable to skip track");
         }
-      }
-      const wasPlaying =
-        st && (st.state === State.Playing || st.state === State.Buffering);
-      await TrackPlayer.skip(target);
-      if (wasPlaying) {
-        await TrackPlayer.play().catch(() => {});
-      }
-    } catch (error) {
-      skipLockRef.current = 0;
-      console.warn("[Aurelia] Skip failed", error);
-      toast("Unable to skip track");
-    }
-  }), []);
+      }),
+    [],
+  );
   const skipNext = useCallback(() => skipBy(1), [skipBy]);
   const skipPrevious = useCallback(() => skipBy(-1), [skipBy]); // swipe: always previous song
   // Previous BUTTON (player + mini-player): if more than 10s of the song
@@ -1226,7 +1263,6 @@ export default function App() {
     persist,
   ]);
 
-
   const scanBusyRef = useRef(false);
 
   const scan = useCallback(async () => {
@@ -1298,14 +1334,10 @@ export default function App() {
 
         const entries = await AsyncStorage.multiGet(keys);
 
-        const { values, invalidKeys } =
-          decodeStoredEntries(entries);
+        const { values, invalidKeys } = decodeStoredEntries(entries);
 
         if (invalidKeys.length) {
-          console.warn(
-            "[Aurelia] Invalid persisted storage keys",
-            invalidKeys,
-          );
+          console.warn("[Aurelia] Invalid persisted storage keys", invalidKeys);
         }
 
         if (cancelled) {
@@ -1317,9 +1349,7 @@ export default function App() {
         }
 
         if (values[STORAGE_KEYS.PLAYLISTS] !== null) {
-          setPlaylists(
-            migratePlaylists(values[STORAGE_KEYS.PLAYLISTS]),
-          );
+          setPlaylists(migratePlaylists(values[STORAGE_KEYS.PLAYLISTS]));
         }
 
         // Analytics are hydrated independently by their repository.
@@ -1346,9 +1376,7 @@ export default function App() {
         }
 
         if (invalidKeys.length) {
-          toast(
-            "Some saved data is damaged. Automatic saving disabled.",
-          );
+          toast("Some saved data is damaged. Automatic saving disabled.");
 
           if (!cancelled) {
             await scan();
@@ -1414,17 +1442,14 @@ export default function App() {
 
         const savedId = String(continueTrack.track.id);
         const ids = (
-          Array.isArray(continueTrack.queueIds) &&
-          continueTrack.queueIds.length
+          Array.isArray(continueTrack.queueIds) && continueTrack.queueIds.length
             ? continueTrack.queueIds
             : [savedId]
         ).map(String);
 
         const list = ids.map((id) => byId[id]).filter(Boolean);
 
-        const index = list.findIndex(
-          (track) => String(track.id) === savedId,
-        );
+        const index = list.findIndex((track) => String(track.id) === savedId);
 
         if (!list.length || index < 0) {
           return;
@@ -1447,9 +1472,7 @@ export default function App() {
           const duration = Number(list[index].duration);
 
           await TrackPlayer.seekTo(
-            duration > 0
-              ? Math.min(position, duration)
-              : position,
+            duration > 0 ? Math.min(position, duration) : position,
           );
         }
 
@@ -1472,10 +1495,7 @@ export default function App() {
           try {
             await TrackPlayer.reset();
           } catch (cleanupError) {
-            console.warn(
-              "[Aurelia] Restoration cleanup failed",
-              cleanupError,
-            );
+            console.warn("[Aurelia] Restoration cleanup failed", cleanupError);
           }
         }
 
@@ -1543,22 +1563,33 @@ export default function App() {
 
   // Play history (local + online), persisted separately from analytics.
   useEffect(() => {
-    AsyncStorage.getItem("aurelia.playHistory.v1").then((raw) => {
-      if (!raw) return;
-      const parsed = validateHistory(JSON.parse(raw));
-      playHistoryRef.current = parsed;
-      setPlayHistory(parsed);
-    }).catch(() => {});
+    AsyncStorage.getItem("aurelia.playHistory.v1")
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = validateHistory(JSON.parse(raw));
+        playHistoryRef.current = parsed;
+        setPlayHistory(parsed);
+      })
+      .catch(() => {});
   }, []);
   useEffect(() => {
-    const sub = TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, async (e) => {
-      const track = e && e.track ? e.track : await TrackPlayer.getActiveTrack().catch(() => null);
-      if (!track || !track.id) return;
-      const next = recordPlay(playHistoryRef.current, track);
-      playHistoryRef.current = next;
-      setPlayHistory(next);
-      AsyncStorage.setItem("aurelia.playHistory.v1", JSON.stringify(next)).catch(() => {});
-    });
+    const sub = TrackPlayer.addEventListener(
+      Event.PlaybackActiveTrackChanged,
+      async (e) => {
+        const track =
+          e && e.track
+            ? e.track
+            : await TrackPlayer.getActiveTrack().catch(() => null);
+        if (!track || !track.id) return;
+        const next = recordPlay(playHistoryRef.current, track);
+        playHistoryRef.current = next;
+        setPlayHistory(next);
+        AsyncStorage.setItem(
+          "aurelia.playHistory.v1",
+          JSON.stringify(next),
+        ).catch(() => {});
+      },
+    );
     return () => sub.remove();
   }, []);
 
@@ -1567,7 +1598,7 @@ export default function App() {
     let cancelled = false;
     let previousSnapshot = null;
 
-    const applySnapshot = snapshot => {
+    const applySnapshot = (snapshot) => {
       if (cancelled || !snapshot) return;
 
       listeningHistoryRef.current = snapshot.history;
@@ -1580,47 +1611,35 @@ export default function App() {
         setRecent(snapshot.recent);
       }
 
-      if (
-        previousSnapshot?.lastPlayedAt !==
-        snapshot.lastPlayedAt
-      ) {
+      if (previousSnapshot?.lastPlayedAt !== snapshot.lastPlayedAt) {
         setLastPlayedAt(snapshot.lastPlayedAt);
       }
 
       previousSnapshot = snapshot;
     };
 
-    const unsubscribe =
-      analyticsStore.subscribe(applySnapshot);
+    const unsubscribe = analyticsStore.subscribe(applySnapshot);
 
     const refresh = () => {
-      analyticsStore.initialize()
+      analyticsStore
+        .initialize()
         .then(applySnapshot)
-        .catch(error => {
-          console.warn(
-            "[Aurelia] Analytics hydration failed",
-            error,
-          );
+        .catch((error) => {
+          console.warn("[Aurelia] Analytics hydration failed", error);
         });
     };
 
     refresh();
 
-    const subscription = AppState.addEventListener(
-      "change",
-      state => {
-        if (state === "active") {
-          refresh();
-        } else {
-          analyticsStore.flush().catch(error => {
-            console.warn(
-              "[Aurelia] Analytics flush failed",
-              error,
-            );
-          });
-        }
-      },
-    );
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        refresh();
+      } else {
+        analyticsStore.flush().catch((error) => {
+          console.warn("[Aurelia] Analytics flush failed", error);
+        });
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -1639,11 +1658,7 @@ export default function App() {
     let cancelled = false;
 
     const save = async () => {
-      if (
-        saving ||
-        cancelled ||
-        (restoringRef.current || isPlaybackBusy())
-      ) {
+      if (saving || cancelled || restoringRef.current || isPlaybackBusy()) {
         return;
       }
 
@@ -1655,49 +1670,49 @@ export default function App() {
             return;
           }
 
-        const track = await TrackPlayer.getActiveTrack();
+          const track = await TrackPlayer.getActiveTrack();
 
-        if (!track?.id) {
-          return;
-        }
+          if (!track?.id) {
+            return;
+          }
 
-        const queue = await TrackPlayer.getQueue();
-        const progress = await TrackPlayer.getProgress();
-        const confirmed = await TrackPlayer.getActiveTrack();
+          const queue = await TrackPlayer.getQueue();
+          const progress = await TrackPlayer.getProgress();
+          const confirmed = await TrackPlayer.getActiveTrack();
 
-        if (
-          cancelled ||
-          restoringRef.current ||
-          !confirmed?.id ||
-          String(track.id) !== String(confirmed.id)
-        ) {
-          return;
-        }
+          if (
+            cancelled ||
+            restoringRef.current ||
+            !confirmed?.id ||
+            String(track.id) !== String(confirmed.id)
+          ) {
+            return;
+          }
 
-        const id = String(track.id);
-        const queueIds = queue.map((item) => String(item.id));
-        const position = Number(progress.position);
+          const id = String(track.id);
+          const queueIds = queue.map((item) => String(item.id));
+          const position = Number(progress.position);
 
-        if (
-          !queueIds.includes(id) ||
-          !Number.isFinite(position) ||
-          position < 0
-        ) {
-          return;
-        }
+          if (
+            !queueIds.includes(id) ||
+            !Number.isFinite(position) ||
+            position < 0
+          ) {
+            return;
+          }
 
-        const snapshot = {
-          version: 1,
-          track: { id },
-          position,
-          queueIds,
-          savedAt: Date.now(),
-        };
+          const snapshot = {
+            version: 1,
+            track: { id },
+            position,
+            queueIds,
+            savedAt: Date.now(),
+          };
 
-        await AsyncStorage.setItem(
-          STORAGE_KEYS.RESUME,
-          JSON.stringify(snapshot),
-        );
+          await AsyncStorage.setItem(
+            STORAGE_KEYS.RESUME,
+            JSON.stringify(snapshot),
+          );
         });
       } catch (error) {
         console.warn("[Aurelia] Resume snapshot failed", error);
@@ -1708,14 +1723,11 @@ export default function App() {
 
     const timer = setInterval(save, 5000);
 
-    const subscription = AppState.addEventListener(
-      "change",
-      (state) => {
-        if (state !== "active") {
-          save();
-        }
-      },
-    );
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        save();
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -1744,51 +1756,41 @@ export default function App() {
     let pending = false;
 
     const tick = async () => {
-      if (
-        cancelled ||
-        pending ||
-        isPlaybackBusy()
-      ) {
+      if (cancelled || pending || isPlaybackBusy()) {
         return;
       }
 
       pending = true;
 
       try {
-        await runPlaybackOperation(
-          "abRepeat",
-          async () => {
-            if (cancelled) {
-              return;
-            }
+        await runPlaybackOperation("abRepeat", async () => {
+          if (cancelled) {
+            return;
+          }
 
-            const track = await TrackPlayer.getActiveTrack();
+          const track = await TrackPlayer.getActiveTrack();
 
-            if (
-              !track ||
-              String(track.id) !== String(expectedId)
-            ) {
-              return;
-            }
+          if (!track || String(track.id) !== String(expectedId)) {
+            return;
+          }
 
-            const state = await TrackPlayer.getPlaybackState();
+          const state = await TrackPlayer.getPlaybackState();
 
-            if (state.state !== State.Playing) {
-              return;
-            }
+          if (state.state !== State.Playing) {
+            return;
+          }
 
-            const progress = await TrackPlayer.getProgress();
-            const confirmed = await TrackPlayer.getActiveTrack();
+          const progress = await TrackPlayer.getProgress();
+          const confirmed = await TrackPlayer.getActiveTrack();
 
-            if (
-              !cancelled &&
-              String(confirmed?.id) === String(expectedId) &&
-              progress.position >= end
-            ) {
-              await TrackPlayer.seekTo(start);
-            }
-          },
-        );
+          if (
+            !cancelled &&
+            String(confirmed?.id) === String(expectedId) &&
+            progress.position >= end
+          ) {
+            await TrackPlayer.seekTo(start);
+          }
+        });
       } catch (error) {
         console.warn("[Aurelia] A-B repeat failed", error);
       } finally {
@@ -1804,53 +1806,49 @@ export default function App() {
     };
   }, [ab.a, ab.b, current?.id]);
 
-
-
   const playList = useCallback(
-    (list, startIndex = 0, shouldOpenPlayer = false) => runPlaybackOperation("playList", async () => {
-      if (!list.length) {
-        return;
-      }
-      const playable = list.map(toPlayerTrack);
-
-      if (playable.some((track) => !track.url)) {
-        throw new Error("Playlist contains an invalid audio source");
-      }
-
-      const safeIndex = clampQueueIndex(
-        startIndex,
-        playable.length,
-      );
-
-      skipDirection = 1;
-
-      try {
-        await setupPlayer();
-        await TrackPlayer.reset();
-
-        shuffledRef.current = false;
-        originalQueueRef.current = [];
-        setShuffled(false);
-        setUndo(null);
-
-        await TrackPlayer.add(playable);
-        await TrackPlayer.skip(safeIndex);
-
-        await TrackPlayer.setRate(
-          stateRef.current.settings.speed || 1,
-        ).catch((error) => {
-          console.warn("[Aurelia] Playback speed failed", error);
-        });
-
-        await TrackPlayer.play();
-
-        if (shouldOpenPlayer) {
-          openPlayer();
+    (list, startIndex = 0, shouldOpenPlayer = false) =>
+      runPlaybackOperation("playList", async () => {
+        if (!list.length) {
+          return;
         }
-      } finally {
-        await refreshQueue();
-      }
-    }).catch(() => toast("Unable to start playback")),
+        const playable = list.map(toPlayerTrack);
+
+        if (playable.some((track) => !track.url)) {
+          throw new Error("Playlist contains an invalid audio source");
+        }
+
+        const safeIndex = clampQueueIndex(startIndex, playable.length);
+
+        skipDirection = 1;
+
+        try {
+          await setupPlayer();
+          await TrackPlayer.reset();
+
+          shuffledRef.current = false;
+          originalQueueRef.current = [];
+          setShuffled(false);
+          setUndo(null);
+
+          await TrackPlayer.add(playable);
+          await TrackPlayer.skip(safeIndex);
+
+          await TrackPlayer.setRate(stateRef.current.settings.speed || 1).catch(
+            (error) => {
+              console.warn("[Aurelia] Playback speed failed", error);
+            },
+          );
+
+          await TrackPlayer.play();
+
+          if (shouldOpenPlayer) {
+            openPlayer();
+          }
+        } finally {
+          await refreshQueue();
+        }
+      }).catch(() => toast("Unable to start playback")),
     [refreshQueue, openPlayer],
   );
 
@@ -1865,44 +1863,69 @@ export default function App() {
 
   const openOnlineTrack = useCallback((track) => {
     if (!validOnline(track)) return toast("Invalid YouTube link");
-    dispatchOnline({type: "open", track});
+    dispatchOnline({ type: "open", track });
   }, []);
   const queueOnlineTrack = useCallback((track) => {
     if (!validOnline(track)) return toast("Invalid YouTube link");
-    dispatchOnline({type: "append", tracks: [track]});
+    dispatchOnline({ type: "append", tracks: [track] });
     toast("Added to online queue");
   }, []);
-  const pauseForOnline = useCallback((isCurrent) =>
-    runPlaybackOperation("pause", async () => {
-      if (isCurrent() && await TrackPlayer.getPlayWhenReady() && isCurrent()) {
-        await TrackPlayer.pause();
-      }
-    }), []);
+  const pauseForOnline = useCallback(
+    (isCurrent) =>
+      runPlaybackOperation("pause", async () => {
+        if (
+          isCurrent() &&
+          (await TrackPlayer.getPlayWhenReady()) &&
+          isCurrent()
+        ) {
+          await TrackPlayer.pause();
+        }
+      }),
+    [],
+  );
 
   // Smart queue / radio: append related local tracks, never repeats.
-  const appendSmartRadio = useCallback(async (seed) => {
-    const base = seed || current;
-    if (!base) { toast("Play something first"); return 0; }
-    const picks = radioContinuation({
-      seed: base,
-      library: allTracks,
-      queueIds: queueRef.current.map((q) => q.id),
-      counts,
-      favourites: new Set(favs),
-      limit: 20,
-    });
-    if (!picks.length) { toast("No related tracks in library"); return 0; }
-    await TrackPlayer.add(picks.map(toPlayerTrack)).catch(() => {});
-    await refreshQueue();
-    toast(`Smart radio: +${picks.length} related`);
-    return picks.length;
-  }, [allTracks, counts, favs, current, refreshQueue]);
+  const appendSmartRadio = useCallback(
+    async (seed) => {
+      const base = seed || current;
+      if (!base) {
+        toast("Play something first");
+        return 0;
+      }
+      const picks = radioContinuation({
+        seed: base,
+        library: allTracks,
+        queueIds: queueRef.current.map((q) => q.id),
+        counts,
+        favourites: new Set(favs),
+        limit: 20,
+      });
+      if (!picks.length) {
+        toast("No related tracks in library");
+        return 0;
+      }
+      await TrackPlayer.add(picks.map(toPlayerTrack)).catch(() => {});
+      await refreshQueue();
+      toast(`Smart radio: +${picks.length} related`);
+      return picks.length;
+    },
+    [allTracks, counts, favs, current, refreshQueue],
+  );
 
   // Listen together: share/import queue codes (no server, no fake sync).
   const shareQueueCode = useCallback(() => {
-    const list = queueRef.current.length ? queueRef.current : (current ? [current] : []);
-    if (!list.length) { toast("Queue is empty"); return; }
-    Share.share({ message: `Kat Music queue:\n${encodeQueueCode(list)}` }).catch(() => {});
+    const list = queueRef.current.length
+      ? queueRef.current
+      : current
+      ? [current]
+      : [];
+    if (!list.length) {
+      toast("Queue is empty");
+      return;
+    }
+    Share.share({
+      message: `Kat Music queue:\n${encodeQueueCode(list)}`,
+    }).catch(() => {});
   }, [current]);
   const importQueueCode = useCallback(() => {
     setPrompt({
@@ -1910,15 +1933,28 @@ export default function App() {
       value: "",
       onSubmit: (value) => {
         const entries = decodeQueueCode(String(value || "").trim());
-        if (!entries) { toast("Invalid queue code"); return; }
+        if (!entries) {
+          toast("Invalid queue code");
+          return;
+        }
         const local = entries.map((e) => byId[String(e.id)]).filter(Boolean);
-        const online = entries.filter((e) => String(e.id).startsWith("ytmusic:"))
+        const online = entries
+          .filter((e) => String(e.id).startsWith("ytmusic:"))
           .map((e) => ({
-            id: e.id, providerId: String(e.id).slice(8), source: "ytmusic",
-            title: e.title, artist: e.artist, album: "", duration: 0, artwork: null,
-            watchUrl: `https://music.youtube.com/watch?v=${String(e.id).slice(8)}`,
-          })).filter(validOnline);
-        if (online.length) dispatchOnline({type: "append", tracks: online});
+            id: e.id,
+            providerId: String(e.id).slice(8),
+            source: "ytmusic",
+            title: e.title,
+            artist: e.artist,
+            album: "",
+            duration: 0,
+            artwork: null,
+            watchUrl: `https://music.youtube.com/watch?v=${String(e.id).slice(
+              8,
+            )}`,
+          }))
+          .filter(validOnline);
+        if (online.length) dispatchOnline({ type: "append", tracks: online });
         if (local.length) playList(local, 0);
         toast(`Queue imported: ${local.length} local, ${online.length} online`);
       },
@@ -1929,9 +1965,14 @@ export default function App() {
   const checkOta = useCallback(async (silent = false) => {
     try {
       const manifest = await fetchManifest();
-      const version = KatExtras && KatExtras.appVersion
-        ? await KatExtras.appVersion().catch(() => null) : null;
-      const decision = updateDecision(version ? version.versionCode : 0, manifest);
+      const version =
+        KatExtras && KatExtras.appVersion
+          ? await KatExtras.appVersion().catch(() => null)
+          : null;
+      const decision = updateDecision(
+        version ? version.versionCode : 0,
+        manifest,
+      );
       if (!decision.update) {
         if (!silent) toast("Kat Music is up to date");
         return;
@@ -1942,27 +1983,34 @@ export default function App() {
         manifest.notes || "A new Kat Music build is ready.",
         [
           { text: "Later", style: "cancel" },
-          { text: "Download & install", onPress: async () => {
-            try {
-              setOtaState({ manifest, downloading: true });
-              const path = `${RNFS.DownloadDirectoryPath}/kat-music-v${manifest.versionName}.apk`;
-              const result = await RNFS.downloadFile({ fromUrl: manifest.apkUrl, toFile: path }).promise;
-              if (result.statusCode !== 200) throw new Error(`download ${result.statusCode}`);
-              if (manifest.sha256) {
-                const hash = await RNFS.hash(path, "sha256");
-                if (String(hash).toLowerCase() !== manifest.sha256) {
-                  await RNFS.unlink(path).catch(() => {});
-                  throw new Error("hash mismatch");
+          {
+            text: "Download & install",
+            onPress: async () => {
+              try {
+                setOtaState({ manifest, downloading: true });
+                const path = `${RNFS.DownloadDirectoryPath}/kat-music-v${manifest.versionName}.apk`;
+                const result = await RNFS.downloadFile({
+                  fromUrl: manifest.apkUrl,
+                  toFile: path,
+                }).promise;
+                if (result.statusCode !== 200)
+                  throw new Error(`download ${result.statusCode}`);
+                if (manifest.sha256) {
+                  const hash = await RNFS.hash(path, "sha256");
+                  if (String(hash).toLowerCase() !== manifest.sha256) {
+                    await RNFS.unlink(path).catch(() => {});
+                    throw new Error("hash mismatch");
+                  }
                 }
+                await KatExtras.installApk(path);
+                toast("Tap Update to install");
+              } catch (e) {
+                toast("OTA download failed — try again on Wi-Fi");
+              } finally {
+                setOtaState(null);
               }
-              await KatExtras.installApk(path);
-              toast("Tap Update to install");
-            } catch (e) {
-              toast("OTA download failed — try again on Wi-Fi");
-            } finally {
-              setOtaState(null);
-            }
-          } },
+            },
+          },
         ],
       );
     } catch (e) {
@@ -1973,28 +2021,36 @@ export default function App() {
   // Smart queue: when playback reaches the end, continue with related
   // local tracks instead of stopping (repeat modes keep their behaviour).
   useEffect(() => {
-    const sub = TrackPlayer.addEventListener(Event.PlaybackQueueEnded, async () => {
-      if (repeat !== RepeatMode.Off) return;
-      const added = await appendSmartRadio(current);
-      if (added) {
-        const q = await TrackPlayer.getQueue().catch(() => []);
-        if (q.length) {
-          await TrackPlayer.skip(q.length - added).catch(() => {});
-          await TrackPlayer.play().catch(() => {});
+    const sub = TrackPlayer.addEventListener(
+      Event.PlaybackQueueEnded,
+      async () => {
+        if (repeat !== RepeatMode.Off) return;
+        const added = await appendSmartRadio(current);
+        if (added) {
+          const q = await TrackPlayer.getQueue().catch(() => []);
+          if (q.length) {
+            await TrackPlayer.skip(q.length - added).catch(() => {});
+            await TrackPlayer.play().catch(() => {});
+          }
         }
-      }
-    });
+      },
+    );
     return () => sub.remove();
   }, [appendSmartRadio, current, repeat]);
 
   // OTA auto-check: once a day, silent unless an update exists.
   useEffect(() => {
-    AsyncStorage.getItem("aurelia.otaLastCheck.v1").then((raw) => {
-      const last = Number(raw) || 0;
-      if (Date.now() - last < 24 * 60 * 60 * 1000) return;
-      AsyncStorage.setItem("aurelia.otaLastCheck.v1", String(Date.now())).catch(() => {});
-      checkOta(true);
-    }).catch(() => {});
+    AsyncStorage.getItem("aurelia.otaLastCheck.v1")
+      .then((raw) => {
+        const last = Number(raw) || 0;
+        if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+        AsyncStorage.setItem(
+          "aurelia.otaLastCheck.v1",
+          String(Date.now()),
+        ).catch(() => {});
+        checkOta(true);
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2002,31 +2058,25 @@ export default function App() {
     haptic();
 
     try {
-      const needsQueue = await runPlaybackOperation(
-        "togglePlay",
-        async () => {
-          await setupPlayer();
+      const needsQueue = await runPlaybackOperation("togglePlay", async () => {
+        await setupPlayer();
 
-          const queue = await TrackPlayer.getQueue();
+        const queue = await TrackPlayer.getQueue();
 
-          if (!queue.length) {
-            return true;
-          }
+        if (!queue.length) {
+          return true;
+        }
 
-          const state = await TrackPlayer.getPlaybackState();
+        const state = await TrackPlayer.getPlaybackState();
 
-          if (
-            state.state === State.Playing ||
-            state.state === State.Buffering
-          ) {
-            await TrackPlayer.pause();
-          } else {
-            await TrackPlayer.play();
-          }
+        if (state.state === State.Playing || state.state === State.Buffering) {
+          await TrackPlayer.pause();
+        } else {
+          await TrackPlayer.play();
+        }
 
-          return false;
-        },
-      );
+        return false;
+      });
 
       if (needsQueue && allTracks.length) {
         await playList(sortedTracks(allTracks), 0);
@@ -2052,36 +2102,36 @@ export default function App() {
 
   // Only invalidate collections for analytics data
   // that can actually affect the selected collection.
-  const collectionFavourites =
-    chip === "Favourites" ? favs : null;
+  const collectionFavourites = chip === "Favourites" ? favs : null;
 
-  const collectionFavouriteIds =
-    chip === "Rediscover" ? favouriteIds : null;
+  const collectionFavouriteIds = chip === "Rediscover" ? favouriteIds : null;
 
-  const collectionRecent =
-    chip === "Recent" ? recent : null;
+  const collectionRecent = chip === "Recent" ? recent : null;
 
-  const collectionCounts =
-    ["Most played", "Never played", "Rediscover"].includes(chip)
-      ? counts
-      : null;
+  const collectionCounts = [
+    "Most played",
+    "Never played",
+    "Rediscover",
+  ].includes(chip)
+    ? counts
+    : null;
 
-  const collectionLastPlayed =
-    chip === "Rediscover" ? lastPlayedAt : null;
+  const collectionLastPlayed = chip === "Rediscover" ? lastPlayedAt : null;
 
-  const collection = useMemo(() =>
-    selectCollection({
-      chip,
-      tracks: allTracks,
-      byId,
-      favourites: collectionFavourites,
-      favouriteIds: collectionFavouriteIds,
-      recent: collectionRecent,
-      counts: collectionCounts,
-      lastPlayedAt: collectionLastPlayed,
-      sort,
-      sortAsc,
-    }),
+  const collection = useMemo(
+    () =>
+      selectCollection({
+        chip,
+        tracks: allTracks,
+        byId,
+        favourites: collectionFavourites,
+        favouriteIds: collectionFavouriteIds,
+        recent: collectionRecent,
+        counts: collectionCounts,
+        lastPlayedAt: collectionLastPlayed,
+        sort,
+        sortAsc,
+      }),
     [
       chip,
       allTracks,
@@ -2096,10 +2146,7 @@ export default function App() {
     ],
   );
 
-  const groups = useMemo(
-    () => buildLibraryGroups(allTracks),
-    [allTracks],
-  );
+  const groups = useMemo(() => buildLibraryGroups(allTracks), [allTracks]);
 
   const searchResults = useMemo(
     () => searchLibrary(query, allTracks, groups),
@@ -2111,10 +2158,7 @@ export default function App() {
   enrichmentSnapshotRef.current = imported;
 
   useEffect(() => {
-    if (
-      !storageReady ||
-      typeof KatLibrary?.readAudioMetadata !== "function"
-    ) {
+    if (!storageReady || typeof KatLibrary?.readAudioMetadata !== "function") {
       return;
     }
 
@@ -2126,10 +2170,9 @@ export default function App() {
       const updates = await collectImportedMetadata(
         snapshot,
         {
-          exists: path => RNFS.exists(path),
+          exists: (path) => RNFS.exists(path),
 
-          readMetadata: path =>
-            KatLibrary.readAudioMetadata(path),
+          readMetadata: (path) => KatLibrary.readAudioMetadata(path),
 
           onError: (track, error) => {
             console.warn(
@@ -2143,17 +2186,12 @@ export default function App() {
       );
 
       if (!cancelled && updates.length) {
-        setImported(previous =>
-          mergeImportedMetadata(previous, updates),
-        );
+        setImported((previous) => mergeImportedMetadata(previous, updates));
       }
     };
 
-    enrichImports().catch(error => {
-      console.warn(
-        "[Aurelia] Metadata enrichment failed",
-        error,
-      );
+    enrichImports().catch((error) => {
+      console.warn("[Aurelia] Metadata enrichment failed", error);
     });
 
     return () => {
@@ -2163,21 +2201,35 @@ export default function App() {
 
   const saveOffline = (item) => {
     if (!storageReadyRef.current) throw new Error("Library is still loading.");
-    const existing = stateRef.current.imported.some(row => row.id === item.id);
-    setImported(rows => addOfflineTrack(rows, item));
+    const existing = stateRef.current.imported.some(
+      (row) => row.id === item.id,
+    );
+    setImported((rows) => addOfflineTrack(rows, item));
     toast(existing ? "Already in your library" : "Saved to your library");
   };
 
   const saveDirect = async (track, quality) => {
     const url = directAudio(track.url);
-    if (!url || quality !== "original" || !storageReadyRef.current) throw new Error("Unavailable");
+    if (!url || quality !== "original" || !storageReadyRef.current)
+      throw new Error("Unavailable");
     const file = await NativeModules.AureliaOffline.download(url, quality);
-    const meta = await NativeModules.KatLibrary.readAudioMetadata(file.path).catch(() => null);
-    saveOffline(offlineTrack(file, {artist:track.artist, artwork:track.artwork, ...meta}, track.title));
+    const meta = await NativeModules.KatLibrary.readAudioMetadata(
+      file.path,
+    ).catch(() => null);
+    saveOffline(
+      offlineTrack(
+        file,
+        { artist: track.artist, artwork: track.artwork, ...meta },
+        track.title,
+      ),
+    );
   };
 
   const exportOffline = async (track) => {
-    await NativeModules.AureliaOffline.exportFile(track.path, track.title || "Audio");
+    await NativeModules.AureliaOffline.exportFile(
+      track.path,
+      track.title || "Audio",
+    );
     toast("Exported to Downloads/Aurelia");
   };
 
@@ -2209,7 +2261,7 @@ export default function App() {
       );
 
       const usedIds = new Set(
-        stateRef.current.imported.map(track => String(track.id)),
+        stateRef.current.imported.map((track) => String(track.id)),
       );
 
       const batchTimestamp = Date.now();
@@ -2269,19 +2321,15 @@ export default function App() {
 
         if (typeof KatLibrary?.readAudioMetadata === "function") {
           try {
-            metadata =
-              (await KatLibrary.readAudioMetadata(localPath)) || {};
+            metadata = (await KatLibrary.readAudioMetadata(localPath)) || {};
           } catch (error) {
-            console.warn(
-              "[Aurelia] Imported metadata unavailable",
-              error,
-            );
+            console.warn("[Aurelia] Imported metadata unavailable", error);
           }
         }
 
         const fallbackTitle =
-          (file.name || "Imported track")
-            .replace(/\.[^.]+$/, "") || "Imported track";
+          (file.name || "Imported track").replace(/\.[^.]+$/, "") ||
+          "Imported track";
 
         added.push({
           id,
@@ -2300,18 +2348,17 @@ export default function App() {
             : file.size || 0,
           dateAdded: Date.now() / 1000,
           mime: metadata.mime || file.type || "",
-          metadataVersion:
-            Object.keys(metadata).length > 0 ? 1 : 0,
+          metadataVersion: Object.keys(metadata).length > 0 ? 1 : 0,
         });
       }
 
       if (added.length) {
-        setImported(previous => {
+        setImported((previous) => {
           const previousUris = new Set(
-            previous.map(track => track.sourceUri).filter(Boolean),
+            previous.map((track) => track.sourceUri).filter(Boolean),
           );
 
-          const unique = added.filter(track => {
+          const unique = added.filter((track) => {
             if (previousUris.has(track.sourceUri)) {
               return false;
             }
@@ -2338,7 +2385,7 @@ export default function App() {
     }
   };
 
-  const showLyrics = async track => {
+  const showLyrics = async (track) => {
     if (!track) return;
 
     const gate = lyricsRequestRef.current;
@@ -2355,10 +2402,7 @@ export default function App() {
       try {
         result = await lyricsStore.read(track);
       } catch (error) {
-        console.warn(
-          "[Aurelia] Saved lyrics unavailable",
-          error,
-        );
+        console.warn("[Aurelia] Saved lyrics unavailable", error);
       }
 
       if (!gate.isCurrent(request)) return;
@@ -2404,17 +2448,14 @@ export default function App() {
       let suffix = 2;
 
       while (await RNFS.exists(path)) {
-        path = `${base}/${filename.replace(
-          /\.m3u8$/,
-          ` (${suffix++}).m3u8`,
-        )}`;
+        path = `${base}/${filename.replace(/\.m3u8$/, ` (${suffix++}).m3u8`)}`;
       }
 
       await RNFS.writeFile(path, result.body, "utf8");
 
       toast(
         `Exported ${result.exported} songs` +
-        (result.skipped ? `, ${result.skipped} skipped` : ""),
+          (result.skipped ? `, ${result.skipped} skipped` : ""),
       );
     } catch (error) {
       console.warn("[Aurelia] Playlist export failed", error);
@@ -2431,10 +2472,7 @@ export default function App() {
   };
 
   const importPlaylist = async () => {
-    if (
-      !storageReadyRef.current ||
-      playlistImportBusyRef.current
-    ) return;
+    if (!storageReadyRef.current || playlistImportBusyRef.current) return;
 
     playlistImportBusyRef.current = true;
 
@@ -2477,19 +2515,14 @@ export default function App() {
       const raw = await RNFS.readFile(copiedPath, "utf8");
       const parsed = parseM3U(raw);
 
-      const matched = matchPlaylistEntries(
-        parsed.entries,
-        allTracks,
-      );
+      const matched = matchPlaylistEntries(parsed.entries, allTracks);
 
       if (!matched.ids.length) {
         toast("No matching local songs found");
         return;
       }
 
-      const requestedName =
-        parsed.name ||
-        file.name.replace(/\.m3u8?$/i, "");
+      const requestedName = parsed.name || file.name.replace(/\.m3u8?$/i, "");
 
       const now = Date.now();
 
@@ -2507,20 +2540,14 @@ export default function App() {
 
       if (!storageReadyRef.current) return;
 
-      setPlaylists(previous => {
-        const finalName = availablePlaylistName(
-          record.name,
-          previous,
-        );
+      setPlaylists((previous) => {
+        const finalName = availablePlaylistName(record.name, previous);
 
-        if (previous.some(item => item.id === record.id)) {
+        if (previous.some((item) => item.id === record.id)) {
           return previous;
         }
 
-        return [
-          { ...record, name: finalName },
-          ...previous,
-        ];
+        return [{ ...record, name: finalName }, ...previous];
       });
 
       const skipped =
@@ -2531,7 +2558,7 @@ export default function App() {
 
       toast(
         `Imported ${matched.ids.length} songs` +
-        (skipped ? `, ${skipped} skipped` : ""),
+          (skipped ? `, ${skipped} skipped` : ""),
       );
     } catch (error) {
       if (!DocumentPicker.isCancel(error)) {
@@ -2565,27 +2592,29 @@ export default function App() {
           label: "Play next",
           icon: "next",
           hint: "Queue right after the current song",
-          onPress: () => runPlaybackOperation("queueEdit", async () => {
-            const idx = await TrackPlayer.getActiveTrackIndex().catch(
-              () => null,
-            );
-            await TrackPlayer.add(
-              toPlayerTrack(track),
-              idx === null || idx === undefined ? undefined : idx + 1,
-            );
-            refreshQueue();
-            toast("Playing next");
-          }).catch(() => toast("Queue operation failed")),
+          onPress: () =>
+            runPlaybackOperation("queueEdit", async () => {
+              const idx = await TrackPlayer.getActiveTrackIndex().catch(
+                () => null,
+              );
+              await TrackPlayer.add(
+                toPlayerTrack(track),
+                idx === null || idx === undefined ? undefined : idx + 1,
+              );
+              refreshQueue();
+              toast("Playing next");
+            }).catch(() => toast("Queue operation failed")),
         },
         {
           label: "Add to queue",
           icon: "queue",
           hint: "Add to the end of the queue",
-          onPress: () => runPlaybackOperation("queueEdit", async () => {
-            await TrackPlayer.add(toPlayerTrack(track));
-            refreshQueue();
-            toast("Added to queue");
-          }).catch(() => toast("Queue operation failed")),
+          onPress: () =>
+            runPlaybackOperation("queueEdit", async () => {
+              await TrackPlayer.add(toPlayerTrack(track));
+              refreshQueue();
+              toast("Added to queue");
+            }).catch(() => toast("Queue operation failed")),
         },
         {
           label: favs.includes(id)
@@ -2615,10 +2644,22 @@ export default function App() {
           hint: "Format, size and file path",
           onPress: () => setDetails(track),
         },
-        { label: "Smart radio from this song", icon: "shuffle", onPress: () => appendSmartRadio(current) },
+        {
+          label: "Smart radio from this song",
+          icon: "shuffle",
+          onPress: () => appendSmartRadio(current),
+        },
         { label: "Car mode", icon: "play", onPress: () => setCarMode(true) },
-        { label: "Listen together: share queue", icon: "share", onPress: shareQueueCode },
-        { label: "Listen together: import code", icon: "plus", onPress: importQueueCode },
+        {
+          label: "Listen together: share queue",
+          icon: "share",
+          onPress: shareQueueCode,
+        },
+        {
+          label: "Listen together: import code",
+          icon: "plus",
+          onPress: importQueueCode,
+        },
         {
           label: "Share",
           icon: "share",
@@ -2648,10 +2689,7 @@ export default function App() {
               onSubmit: (name) => {
                 if (!storageReadyRef.current) return;
 
-                const validation = validatePlaylistName(
-                  name,
-                  playlists,
-                );
+                const validation = validatePlaylistName(name, playlists);
 
                 if (!validation.valid) {
                   toast(validation.error);
@@ -2664,7 +2702,7 @@ export default function App() {
                   [id],
                 );
 
-                setPlaylists(previous =>
+                setPlaylists((previous) =>
                   validatePlaylistName(record.name, previous).valid
                     ? [record, ...previous]
                     : previous,
@@ -2681,7 +2719,7 @@ export default function App() {
 
             const now = Date.now();
 
-            setPlaylists(previous =>
+            setPlaylists((previous) =>
               addPlaylistTracks(previous, pl.id, [id], now),
             );
           },
@@ -2697,22 +2735,16 @@ export default function App() {
       onSubmit: (name) => {
         if (!storageReadyRef.current) return;
 
-        const validation = validatePlaylistName(
-          name,
-          playlists,
-        );
+        const validation = validatePlaylistName(name, playlists);
 
         if (!validation.valid) {
           toast(validation.error);
           return;
         }
 
-        const record = createPlaylistRecord(
-          playlists,
-          validation.name,
-        );
+        const record = createPlaylistRecord(playlists, validation.name);
 
-        setPlaylists(previous =>
+        setPlaylists((previous) =>
           validatePlaylistName(record.name, previous).valid
             ? [record, ...previous]
             : previous,
@@ -2744,7 +2776,11 @@ export default function App() {
         toast("Sleep timer: paused");
       } else {
         TrackPlayer.setVolume(
-          sleepFadeVolume({remainingMs: left, fadeMs: 30000, baseVolume: volumeRef.current}),
+          sleepFadeVolume({
+            remainingMs: left,
+            fadeMs: 30000,
+            baseVolume: volumeRef.current,
+          }),
         ).catch(() => {});
       }
     }, 1000);
@@ -2752,10 +2788,10 @@ export default function App() {
 
   const resolveQueueIndex = async (entry) => {
     const queue = withEntryIds(await TrackPlayer.getQueue(), queueRef.current);
-    const target = entry && typeof entry === "object" ? entry : {id: entry};
+    const target = entry && typeof entry === "object" ? entry : { id: entry };
     const index = resolveEntryIndex(queue, target);
     if (index < 0) throw new Error("Queue entry is missing or ambiguous");
-    return {queue, index};
+    return { queue, index };
   };
 
   const originalQueueRef = useRef([]);
@@ -2764,9 +2800,7 @@ export default function App() {
   const restoreQueueOrder = async (expectedIds) => {
     const nativeQueue = await TrackPlayer.getQueue();
 
-    const working = nativeQueue.map(
-      (track) => String(track.id),
-    );
+    const working = nativeQueue.map((track) => String(track.id));
 
     if (
       working.length !== expectedIds.length ||
@@ -2774,9 +2808,7 @@ export default function App() {
       new Set(expectedIds).size !== expectedIds.length ||
       expectedIds.some((id) => !working.includes(id))
     ) {
-      throw new Error(
-        "Queue membership changed during shuffle recovery",
-      );
+      throw new Error("Queue membership changed during shuffle recovery");
     }
 
     for (let index = 0; index < expectedIds.length; index++) {
@@ -2791,125 +2823,123 @@ export default function App() {
     }
   };
 
-  const toggleShuffle = () => runPlaybackOperation("shuffle", async () => {
-    if (shuffleBusyRef.current) {
-      return;
-    }
-
-    shuffleBusyRef.current = true;
-
-    let previousOrder = null;
-    let mutationStarted = false;
-
-    const previousShuffleState = shuffledRef.current;
-    const previousOriginalOrder = [...originalQueueRef.current];
-
-    try {
-      const queue = await TrackPlayer.getQueue();
-
-      if (queue.length < 2) {
-        toast("Queue too small to shuffle");
+  const toggleShuffle = () =>
+    runPlaybackOperation("shuffle", async () => {
+      if (shuffleBusyRef.current) {
         return;
       }
 
-      const activeIndex = await TrackPlayer.getActiveTrackIndex();
+      shuffleBusyRef.current = true;
 
-      if (activeIndex == null || !queue[activeIndex]) {
-        return;
-      }
+      let previousOrder = null;
+      let mutationStarted = false;
 
-      const current = queue[activeIndex];
-      const ids = queue.map((track) => String(track.id));
-
-      if (new Set(ids).size !== ids.length) {
-        toast("Shuffle unavailable for duplicate queue entries");
-        return;
-      }
-
-      previousOrder = [...ids];
-
-      let target;
-      const wasShuffled = shuffledRef.current;
-
-      if (!wasShuffled) {
-        originalQueueRef.current = [...ids];
-
-        target = [
-          ...queue.slice(0, activeIndex + 1),
-          ...shuffleArr(queue.slice(activeIndex + 1)),
-        ];
-      } else {
-        const rank = new Map(
-          originalQueueRef.current.map((id, index) => [id, index]),
-        );
-
-        target = [...queue].sort(
-          (a, b) =>
-            (rank.get(String(a.id)) ?? Number.MAX_SAFE_INTEGER) -
-            (rank.get(String(b.id)) ?? Number.MAX_SAFE_INTEGER),
-        );
-      }
-
-      const working = [...queue];
-
-      for (let index = 0; index < target.length; index++) {
-        const from = working.findIndex(
-          (track) => String(track.id) === String(target[index].id),
-        );
-
-        if (from < 0) {
-          throw new Error("Queue changed during shuffle");
-        }
-
-        if (from !== index) {
-          mutationStarted = true;
-
-          await TrackPlayer.move(from, index);
-          const [track] = working.splice(from, 1);
-          working.splice(index, 0, track);
-        }
-      }
-
-      shuffledRef.current = !wasShuffled;
-      setShuffled(shuffledRef.current);
-
-      if (wasShuffled) {
-        originalQueueRef.current = [];
-      }
-
-      toast(wasShuffled ? "Shuffle off" : "Shuffle on");
-    } catch (error) {
-      console.warn("[Aurelia] Shuffle failed", error);
+      const previousShuffleState = shuffledRef.current;
+      const previousOriginalOrder = [...originalQueueRef.current];
 
       try {
-        if (mutationStarted && previousOrder) {
-          await restoreQueueOrder(previousOrder);
+        const queue = await TrackPlayer.getQueue();
+
+        if (queue.length < 2) {
+          toast("Queue too small to shuffle");
+          return;
         }
 
-        shuffledRef.current = previousShuffleState;
-        originalQueueRef.current = previousOriginalOrder;
+        const activeIndex = await TrackPlayer.getActiveTrackIndex();
 
-        setShuffled(previousShuffleState);
+        if (activeIndex == null || !queue[activeIndex]) {
+          return;
+        }
 
-        toast("Shuffle failed; previous order preserved");
-      } catch (recoveryError) {
-        console.warn(
-          "[Aurelia] Shuffle recovery failed",
-          recoveryError,
-        );
+        const current = queue[activeIndex];
+        const ids = queue.map((track) => String(track.id));
 
-        shuffledRef.current = false;
-        originalQueueRef.current = [];
+        if (new Set(ids).size !== ids.length) {
+          toast("Shuffle unavailable for duplicate queue entries");
+          return;
+        }
 
-        setShuffled(false);
+        previousOrder = [...ids];
 
-        toast("Queue order changed; shuffle reset");
+        let target;
+        const wasShuffled = shuffledRef.current;
+
+        if (!wasShuffled) {
+          originalQueueRef.current = [...ids];
+
+          target = [
+            ...queue.slice(0, activeIndex + 1),
+            ...shuffleArr(queue.slice(activeIndex + 1)),
+          ];
+        } else {
+          const rank = new Map(
+            originalQueueRef.current.map((id, index) => [id, index]),
+          );
+
+          target = [...queue].sort(
+            (a, b) =>
+              (rank.get(String(a.id)) ?? Number.MAX_SAFE_INTEGER) -
+              (rank.get(String(b.id)) ?? Number.MAX_SAFE_INTEGER),
+          );
+        }
+
+        const working = [...queue];
+
+        for (let index = 0; index < target.length; index++) {
+          const from = working.findIndex(
+            (track) => String(track.id) === String(target[index].id),
+          );
+
+          if (from < 0) {
+            throw new Error("Queue changed during shuffle");
+          }
+
+          if (from !== index) {
+            mutationStarted = true;
+
+            await TrackPlayer.move(from, index);
+            const [track] = working.splice(from, 1);
+            working.splice(index, 0, track);
+          }
+        }
+
+        shuffledRef.current = !wasShuffled;
+        setShuffled(shuffledRef.current);
+
+        if (wasShuffled) {
+          originalQueueRef.current = [];
+        }
+
+        toast(wasShuffled ? "Shuffle off" : "Shuffle on");
+      } catch (error) {
+        console.warn("[Aurelia] Shuffle failed", error);
+
+        try {
+          if (mutationStarted && previousOrder) {
+            await restoreQueueOrder(previousOrder);
+          }
+
+          shuffledRef.current = previousShuffleState;
+          originalQueueRef.current = previousOriginalOrder;
+
+          setShuffled(previousShuffleState);
+
+          toast("Shuffle failed; previous order preserved");
+        } catch (recoveryError) {
+          console.warn("[Aurelia] Shuffle recovery failed", recoveryError);
+
+          shuffledRef.current = false;
+          originalQueueRef.current = [];
+
+          setShuffled(false);
+
+          toast("Queue order changed; shuffle reset");
+        }
+      } finally {
+        shuffleBusyRef.current = false;
+        await refreshQueue();
       }
-    } finally {
-      shuffleBusyRef.current = false;
-      await refreshQueue();
-    }
-  });
+    });
 
   const cycleRepeat = () =>
     runPlaybackOperation("repeatMode", async () => {
@@ -2936,7 +2966,7 @@ export default function App() {
           ? "Repeat queue"
           : "Repeat track",
       );
-    }).catch(error => {
+    }).catch((error) => {
       console.warn("[Aurelia] Repeat mode failed", error);
       toast("Unable to change repeat mode");
     });
@@ -2949,36 +2979,34 @@ export default function App() {
       const currentRate = await TrackPlayer.getRate();
 
       const index = speeds.findIndex(
-        speed => Math.abs(speed - currentRate) < 0.01,
+        (speed) => Math.abs(speed - currentRate) < 0.01,
       );
 
-      const nextSpeed =
-        index < 0
-          ? 1
-          : speeds[(index + 1) % speeds.length];
+      const nextSpeed = index < 0 ? 1 : speeds[(index + 1) % speeds.length];
 
       await TrackPlayer.setRate(nextSpeed);
 
-      setSettings(previous => ({
+      setSettings((previous) => ({
         ...previous,
         speed: nextSpeed,
       }));
 
       toast(`Speed ${nextSpeed}×`);
-    }).catch(error => {
+    }).catch((error) => {
       console.warn("[Aurelia] Playback speed failed", error);
       toast("Unable to change playback speed");
     });
 
   const stats = useMemo(
-    () => calculateStatistics({
-      allTracks,
-      groups,
-      counts,
-      byId,
-      favs,
-      playlists,
-    }),
+    () =>
+      calculateStatistics({
+        allTracks,
+        groups,
+        counts,
+        byId,
+        favs,
+        playlists,
+      }),
     [allTracks, groups, counts, byId, favs, playlists],
   );
 
@@ -3004,9 +3032,7 @@ export default function App() {
     playTrackIn(list, track),
   );
 
-  const handleRowMenu = useStableEvent((track, list) =>
-    trackMenu(track, list),
-  );
+  const handleRowMenu = useStableEvent((track, list) => trackMenu(track, list));
 
   const rowProps = (track, index, list, rightLabel) => ({
     track,
@@ -3024,8 +3050,8 @@ export default function App() {
   const scrollListToTop = (ref) => {
     const node = ref.current;
     if (!node) return;
-    if (node.scrollToOffset) node.scrollToOffset({offset: 0, animated: true});
-    else if (node.scrollTo) node.scrollTo({y: 0, animated: true});
+    if (node.scrollToOffset) node.scrollToOffset({ offset: 0, animated: true });
+    else if (node.scrollTo) node.scrollTo({ y: 0, animated: true });
   };
   const renderBackToTop = (visible, onPress, bottom) =>
     visible ? (
@@ -3033,7 +3059,7 @@ export default function App() {
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel="Back to top"
-        style={({pressed}) => ({
+        style={({ pressed }) => ({
           position: "absolute",
           right: 18,
           bottom,
@@ -3044,11 +3070,11 @@ export default function App() {
           justifyContent: "center",
           backgroundColor: "#E10600",
           opacity: pressed ? 0.75 : 0.95,
-          transform: [{scale: pressed ? 0.92 : 1}],
+          transform: [{ scale: pressed ? 0.92 : 1 }],
           shadowColor: "#000000",
           shadowOpacity: 0.45,
           shadowRadius: 8,
-          shadowOffset: {width: 0, height: 4},
+          shadowOffset: { width: 0, height: 4 },
           elevation: 8,
           zIndex: 60,
         })}
@@ -3222,25 +3248,24 @@ export default function App() {
                   },
                 ]}
               >
-                <Text style={[
-                  styles.coralBtnText,
-                  { color: t.primary },
-                ]}>
+                <Text style={[styles.coralBtnText, { color: t.primary }]}>
                   Import M3U / M3U8
                 </Text>
               </Pressable>
 
-              <Text style={{
-                color: t.primary,
-                fontSize: 11,
-                fontWeight: "700",
-                letterSpacing: 2,
-                marginBottom: 12,
-              }}>
+              <Text
+                style={{
+                  color: t.primary,
+                  fontSize: 11,
+                  fontWeight: "700",
+                  letterSpacing: 2,
+                  marginBottom: 12,
+                }}
+              >
                 SMART COLLECTIONS
               </Text>
 
-              {smartPlaylists.map(collection => (
+              {smartPlaylists.map((collection) => (
                 <Pressable
                   key={collection.id}
                   accessibilityRole="button"
@@ -3272,18 +3297,13 @@ export default function App() {
                           icon: "shuffle",
                           onPress: () =>
                             collection.tracks.length &&
-                            playList(
-                              shuffleArr(collection.tracks),
-                              0,
-                            ),
+                            playList(shuffleArr(collection.tracks), 0),
                         },
                         {
                           label: "Export M3U8",
                           icon: "share",
-                          onPress: () => exportM3U(
-                            collection.name,
-                            collection.tracks,
-                          ),
+                          onPress: () =>
+                            exportM3U(collection.name, collection.tracks),
                         },
                       ],
                     })
@@ -3297,32 +3317,24 @@ export default function App() {
                     },
                   ]}
                 >
-                  <View style={[
-                    styles.thumb,
-                    styles.thumbFallback,
-                    { backgroundColor: t.card2 },
-                  ]}>
-                    <Icon
-                      name="queue"
-                      size={22}
-                      color={t.primary}
-                    />
+                  <View
+                    style={[
+                      styles.thumb,
+                      styles.thumbFallback,
+                      { backgroundColor: t.card2 },
+                    ]}
+                  >
+                    <Icon name="queue" size={22} color={t.primary} />
                   </View>
 
                   <View style={{ flex: 1 }}>
-                    <Text style={[
-                      styles.rowTitle,
-                      { color: t.text },
-                    ]}>
+                    <Text style={[styles.rowTitle, { color: t.text }]}>
                       {collection.name}
                     </Text>
 
                     <Text
                       numberOfLines={2}
-                      style={[
-                        styles.rowSub,
-                        { color: t.dim },
-                      ]}
+                      style={[styles.rowSub, { color: t.dim }]}
                     >
                       {collection.tracks.length} songs
                       {" · "}
@@ -3332,14 +3344,16 @@ export default function App() {
                 </Pressable>
               ))}
 
-              <Text style={{
-                color: t.primary,
-                fontSize: 11,
-                fontWeight: "700",
-                letterSpacing: 2,
-                marginTop: 16,
-                marginBottom: 12,
-              }}>
+              <Text
+                style={{
+                  color: t.primary,
+                  fontSize: 11,
+                  fontWeight: "700",
+                  letterSpacing: 2,
+                  marginTop: 16,
+                  marginBottom: 12,
+                }}
+              >
                 YOUR PLAYLISTS
               </Text>
             </>
@@ -3404,7 +3418,7 @@ export default function App() {
 
                               const now = Date.now();
 
-                              setPlaylists(previous =>
+                              setPlaylists((previous) =>
                                 validatePlaylistName(
                                   validation.name,
                                   previous,
@@ -3484,7 +3498,7 @@ export default function App() {
     }
     if (chip === "History") {
       return (
-        <View style={{flex: 1}}>
+        <View style={{ flex: 1 }}>
           {pageHeader}
           <HistorySection
             entries={playHistory}
@@ -3495,40 +3509,71 @@ export default function App() {
               else if (String(entry.trackId).startsWith("ytmusic:")) {
                 const providerId = String(entry.trackId).slice(8);
                 openOnlineTrack({
-                  id: entry.trackId, providerId, source: "ytmusic",
-                  title: entry.title, artist: entry.artist, album: entry.album,
-                  artwork: entry.artwork, duration: entry.duration,
+                  id: entry.trackId,
+                  providerId,
+                  source: "ytmusic",
+                  title: entry.title,
+                  artist: entry.artist,
+                  album: entry.album,
+                  artwork: entry.artwork,
+                  duration: entry.duration,
                   watchUrl: `https://music.youtube.com/watch?v=${providerId}`,
                 });
               }
             }}
             onQueue={(entry) => {
               const local = byId[String(entry.trackId)];
-              if (local) { TrackPlayer.add(toPlayerTrack(local)).then(refreshQueue).catch(() => {}); toast("Added to queue"); }
-              else if (String(entry.trackId).startsWith("ytmusic:")) {
+              if (local) {
+                TrackPlayer.add(toPlayerTrack(local))
+                  .then(refreshQueue)
+                  .catch(() => {});
+                toast("Added to queue");
+              } else if (String(entry.trackId).startsWith("ytmusic:")) {
                 const providerId = String(entry.trackId).slice(8);
                 queueOnlineTrack({
-                  id: entry.trackId, providerId, source: "ytmusic",
-                  title: entry.title, artist: entry.artist, album: entry.album,
-                  artwork: entry.artwork, duration: entry.duration,
+                  id: entry.trackId,
+                  providerId,
+                  source: "ytmusic",
+                  title: entry.title,
+                  artist: entry.artist,
+                  album: entry.album,
+                  artwork: entry.artwork,
+                  duration: entry.duration,
                   watchUrl: `https://music.youtube.com/watch?v=${providerId}`,
                 });
               }
             }}
-            onClear={() => Alert.alert("Clear history?", "Local and online plays will be removed.", [
-              {text: "Cancel", style: "cancel"},
-              {text: "Clear", style: "destructive", onPress: () => {
-                playHistoryRef.current = []; setPlayHistory([]);
-                AsyncStorage.removeItem("aurelia.playHistory.v1").catch(() => {});
-                toast("History cleared");
-              }},
-            ])}
+            onClear={() =>
+              Alert.alert(
+                "Clear history?",
+                "Local and online plays will be removed.",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Clear",
+                    style: "destructive",
+                    onPress: () => {
+                      playHistoryRef.current = [];
+                      setPlayHistory([]);
+                      AsyncStorage.removeItem("aurelia.playHistory.v1").catch(
+                        () => {},
+                      );
+                      toast("History cleared");
+                    },
+                  },
+                ],
+              )
+            }
           />
         </View>
       );
     }
     if (chip === "Queue") {
-      const qTracks = queue.map((q) => ({...(byId[String(q.id)] || q), entryId: q.entryId, source: q.source}));
+      const qTracks = queue.map((q) => ({
+        ...(byId[String(q.id)] || q),
+        entryId: q.entryId,
+        source: q.source,
+      }));
       return (
         <FlatList
           ref={listRef}
@@ -3570,23 +3615,25 @@ export default function App() {
                       <Text style={{ color: t.text }}>Export M3U</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => runPlaybackOperation("queueEdit", async () => {
-                        await TrackPlayer.reset();
+                      onPress={() =>
+                        runPlaybackOperation("queueEdit", async () => {
+                          await TrackPlayer.reset();
 
-                        shuffledRef.current = false;
-                        originalQueueRef.current = [];
-                        restoredRef.current = true;
+                          shuffledRef.current = false;
+                          originalQueueRef.current = [];
+                          restoredRef.current = true;
 
-                        setShuffled(false);
-                        setUndo(null);
-                        setContinueTrack(null);
+                          setShuffled(false);
+                          setUndo(null);
+                          setContinueTrack(null);
 
-                        await refreshQueue();
+                          await refreshQueue();
 
-                        await AsyncStorage.removeItem(STORAGE_KEYS.RESUME);
+                          await AsyncStorage.removeItem(STORAGE_KEYS.RESUME);
 
-                        toast("Playback queue cleared");
-                      }).catch(() => toast("Queue operation failed"))}
+                          toast("Playback queue cleared");
+                        }).catch(() => toast("Queue operation failed"))
+                      }
                       style={styles.chipBtn}
                     >
                       <Text style={{ color: DESTRUCTIVE }}>Clear</Text>
@@ -3610,28 +3657,45 @@ export default function App() {
               index={index}
               list={qTracks}
               t={t}
-              isCurrent={!!current && (item.entryId && current.entryId ? item.entryId === current.entryId : String(current.id) === String(item.id))}
+              isCurrent={
+                !!current &&
+                (item.entryId && current.entryId
+                  ? item.entryId === current.entryId
+                  : String(current.id) === String(item.id))
+              }
               isFav={favouriteIds.has(String(item.id))}
               compact={settings.compact}
               onDragState={setQueueDragging}
               onSkip={(track) => handleRowPlay(qTracks, track)}
-
-              onRemove={(track) => runPlaybackOperation("queueEdit", async () => {
-                const r = await resolveQueueIndex(track);
-                if (r.index < 0) return;
-                const removed = r.queue[r.index];
-                await TrackPlayer.remove(r.index);
-                await refreshQueue();
-                const entry = {track: removed, index: r.index, expiresAt: Date.now() + 5000};
-                setUndo(entry);
-                setTimeout(() => { if (undoRef.current === entry) setUndo(null); }, 5000);
-              }).catch(() => toast("Queue operation failed"))}
-              onReorder={(track, to) => runPlaybackOperation("queueEdit", async () => {
-                const r = await resolveQueueIndex(track);
-                if (r.index < 0) return;
-                const target = Math.max(0, Math.min(r.queue.length - 1, to));
-                if (target !== r.index) { await TrackPlayer.move(r.index, target); await refreshQueue(); }
-              }).catch(() => toast("Queue operation failed"))}
+              onRemove={(track) =>
+                runPlaybackOperation("queueEdit", async () => {
+                  const r = await resolveQueueIndex(track);
+                  if (r.index < 0) return;
+                  const removed = r.queue[r.index];
+                  await TrackPlayer.remove(r.index);
+                  await refreshQueue();
+                  const entry = {
+                    track: removed,
+                    index: r.index,
+                    expiresAt: Date.now() + 5000,
+                  };
+                  setUndo(entry);
+                  setTimeout(() => {
+                    if (undoRef.current === entry) setUndo(null);
+                  }, 5000);
+                }).catch(() => toast("Queue operation failed"))
+              }
+              onReorder={(track, to) =>
+                runPlaybackOperation("queueEdit", async () => {
+                  const r = await resolveQueueIndex(track);
+                  if (r.index < 0) return;
+                  const target = Math.max(0, Math.min(r.queue.length - 1, to));
+                  if (target !== r.index) {
+                    await TrackPlayer.move(r.index, target);
+                    await refreshQueue();
+                  }
+                }).catch(() => toast("Queue operation failed"))
+              }
             />
           )}
         />
@@ -3726,14 +3790,20 @@ export default function App() {
     onTouchStart: (e) => {
       const t = e.nativeEvent;
       playerTouchRef.current = {
-        x: t.pageX, y: t.pageY, axis: null,
-        lastX: t.pageX, lastT: Date.now(), vx: 0,
+        x: t.pageX,
+        y: t.pageY,
+        axis: null,
+        lastX: t.pageX,
+        lastT: Date.now(),
+        vx: 0,
       };
       playerAxisRef.current = null;
     },
     onTouchMove: (e) => {
       const start = playerTouchRef.current;
-      if (!start) { return; }
+      if (!start) {
+        return;
+      }
       const dx = e.nativeEvent.pageX - start.x;
       const dy = e.nativeEvent.pageY - start.y;
       if (!start.axis) {
@@ -3761,13 +3831,23 @@ export default function App() {
           start.lastT = now;
         }
         const seekBand = start.y > PLAYER_H * 0.55 && start.y < PLAYER_H * 0.64;
-        if (seekBand || playerQueueOpen) { return; }
-        const qIdx = queue.findIndex((q) => current && String(q.id) === String(current.id));
+        if (seekBand || playerQueueOpen) {
+          return;
+        }
+        const qIdx = queue.findIndex(
+          (q) => current && String(q.id) === String(current.id),
+        );
         const wrap = repeat === RepeatMode.Queue && queue.length > 1;
-        const nextT = qIdx >= 0 ? (queue[qIdx + 1] || (wrap ? queue[0] : null)) : null;
-        const prevT = qIdx >= 0 ? (queue[qIdx - 1] || (wrap ? queue[queue.length - 1] : null)) : null;
+        const nextT =
+          qIdx >= 0 ? queue[qIdx + 1] || (wrap ? queue[0] : null) : null;
+        const prevT =
+          qIdx >= 0
+            ? queue[qIdx - 1] || (wrap ? queue[queue.length - 1] : null)
+            : null;
         let x = Math.sign(dx) * Math.max(0, Math.abs(dx) - 12);
-        if ((x < 0 && !nextT) || (x > 0 && !prevT)) { x *= 0.35; }
+        if ((x < 0 && !nextT) || (x > 0 && !prevT)) {
+          x *= 0.35;
+        }
         x = Math.max(-PLAYER_W, Math.min(PLAYER_W, x));
         playerDragX.setValue(x);
         dragYRef.current = 0;
@@ -3775,15 +3855,18 @@ export default function App() {
         const target = x < -72 ? nextT : x > 72 ? prevT : null;
         const targetId = target ? String(target.id) : null;
         const shownId = carouselPreviewRef.current
-          ? String(carouselPreviewRef.current.id) : null;
+          ? String(carouselPreviewRef.current.id)
+          : null;
         if (targetId !== shownId) {
           carouselPreviewRef.current = target;
           setCarouselPreview(target);
-          const uri = target ? target.artwork : (current && current.artwork);
+          const uri = target ? target.artwork : current && current.artwork;
           if (uri && KatExtras && KatExtras.palette) {
-            KatExtras.palette(uri).then((pal) => {
-              if (pal) setArtworkPalette(pal);
-            }).catch(() => {});
+            KatExtras.palette(uri)
+              .then((pal) => {
+                if (pal) setArtworkPalette(pal);
+              })
+              .catch(() => {});
           }
         }
       }
@@ -3791,7 +3874,9 @@ export default function App() {
     onTouchEnd: (e) => {
       const start = playerTouchRef.current;
       playerTouchRef.current = null;
-      if (!start) { return; }
+      if (!start) {
+        return;
+      }
       const dx = e.nativeEvent.pageX - start.x;
       const dy = e.nativeEvent.pageY - start.y;
       const axis = start.axis;
@@ -3810,60 +3895,89 @@ export default function App() {
         return;
       }
       if (!seekBand && axis === "x" && !playerQueueOpen) {
-        const qIdx = queue.findIndex((q) => current && String(q.id) === String(current.id));
+        const qIdx = queue.findIndex(
+          (q) => current && String(q.id) === String(current.id),
+        );
         const wrap = repeat === RepeatMode.Queue && queue.length > 1;
         const hasNext = qIdx >= 0 && (!!queue[qIdx + 1] || wrap);
         const hasPrev = qIdx >= 0 && (!!queue[qIdx - 1] || wrap);
-        const flick = Math.abs(dx) > 36 && Math.abs(start.vx) > 0.5 &&
+        const flick =
+          Math.abs(dx) > 36 &&
+          Math.abs(start.vx) > 0.5 &&
           Math.sign(start.vx) === Math.sign(dx);
-        const commit = (dx < -72 || (flick && dx < 0)) && hasNext ? -1
-          : (dx > 72 || (flick && dx > 0)) && hasPrev ? 1 : 0;
+        const commit =
+          (dx < -72 || (flick && dx < 0)) && hasNext
+            ? -1
+            : (dx > 72 || (flick && dx > 0)) && hasPrev
+            ? 1
+            : 0;
         carouselPreviewRef.current = null;
         setCarouselPreview(null);
         if (commit !== 0) {
           suppressSlideRef.current = true;
-          setTimeout(() => { suppressSlideRef.current = false; }, 1500);
+          setTimeout(() => {
+            suppressSlideRef.current = false;
+          }, 1500);
           Animated.timing(playerDragX, {
             toValue: commit < 0 ? -PLAYER_W : PLAYER_W,
-            duration: 170, easing: Easing.out(Easing.cubic),
+            duration: 170,
+            easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }).start(() => {
             playerDragX.setValue(0);
-            if (commit < 0) { skipNext(); } else { skipPrevious(); }
+            if (commit < 0) {
+              skipNext();
+            } else {
+              skipPrevious();
+            }
           });
           dragYRef.current = 0;
           return;
         }
         if (current && current.artwork && KatExtras && KatExtras.palette) {
-          KatExtras.palette(current.artwork).then((pal) => {
-            if (pal) setArtworkPalette(pal);
-          }).catch(() => {});
+          KatExtras.palette(current.artwork)
+            .then((pal) => {
+              if (pal) setArtworkPalette(pal);
+            })
+            .catch(() => {});
         }
         Animated.spring(playerDragX, {
-          toValue: 0, useNativeDriver: true, speed: 22, bounciness: 4,
+          toValue: 0,
+          useNativeDriver: true,
+          speed: 22,
+          bounciness: 4,
         }).start();
       }
       dragYRef.current = 0;
       Animated.timing(playerDragY, {
-        toValue: 0, duration: 180,
-        easing: Easing.out(Easing.cubic), useNativeDriver: true,
+        toValue: 0,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
       }).start();
       Animated.spring(playerDragX, {
-        toValue: 0, useNativeDriver: true, bounciness: 2, speed: 16,
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 2,
+        speed: 16,
       }).start();
     },
-    onTouchCancel: () => { playerTouchRef.current = null; },
+    onTouchCancel: () => {
+      playerTouchRef.current = null;
+    },
   };
 
   const miniTouchRef = useRef(null);
   const miniTouchHandlers = {
     onTouchStart: (e) => {
-      miniTouchRef.current = {x: e.nativeEvent.pageX, y: e.nativeEvent.pageY};
+      miniTouchRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
     },
     onTouchEnd: (e) => {
       const start = miniTouchRef.current;
       miniTouchRef.current = null;
-      if (!start) { return; }
+      if (!start) {
+        return;
+      }
       const dx = e.nativeEvent.pageX - start.x;
       const dy = e.nativeEvent.pageY - start.y;
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && start.x < PLAYER_W * 0.62) {
@@ -3877,7 +3991,9 @@ export default function App() {
       }
       // Tap: child Pressable opens the player; buttons keep working.
     },
-    onTouchCancel: () => { miniTouchRef.current = null; },
+    onTouchCancel: () => {
+      miniTouchRef.current = null;
+    },
   };
 
   const lastTap = useRef(0);
@@ -3887,8 +4003,18 @@ export default function App() {
       toggleFav(current.id); // toast + haptic inside
       favPop.setValue(0);
       Animated.sequence([
-        Animated.spring(favPop, {toValue: 1, useNativeDriver: true, speed: 20, bounciness: 10}),
-        Animated.timing(favPop, {toValue: 0, duration: 260, delay: 240, useNativeDriver: true}),
+        Animated.spring(favPop, {
+          toValue: 1,
+          useNativeDriver: true,
+          speed: 20,
+          bounciness: 10,
+        }),
+        Animated.timing(favPop, {
+          toValue: 0,
+          duration: 260,
+          delay: 240,
+          useNativeDriver: true,
+        }),
       ]).start();
     }
     lastTap.current = now;
@@ -3927,34 +4053,42 @@ export default function App() {
     haptic();
   };
 
-  const openOutputRouteMenu = () => setMenu({
-    title: "Output route",
-    items: [
-      ...["speaker", "bluetooth", "auto"].map((route) => ({
-        label: route === "auto" ? "Auto (system)" : route[0].toUpperCase() + route.slice(1),
-        icon: "volume",
-        onPress: async () => {
-          try {
-            await KatExtras.setOutputRoute(route);
-            toast(route === "auto" ? "Audio output: auto" : `Audio output: ${route}`);
-          } catch (e) {
-            toast(`No ${route} device available`);
-          }
+  const openOutputRouteMenu = () =>
+    setMenu({
+      title: "Output route",
+      items: [
+        ...["speaker", "bluetooth", "auto"].map((route) => ({
+          label:
+            route === "auto"
+              ? "Auto (system)"
+              : route[0].toUpperCase() + route.slice(1),
+          icon: "volume",
+          onPress: async () => {
+            try {
+              await KatExtras.setOutputRoute(route);
+              toast(
+                route === "auto"
+                  ? "Audio output: auto"
+                  : `Audio output: ${route}`,
+              );
+            } catch (e) {
+              toast(`No ${route} device available`);
+            }
+          },
+        })),
+        {
+          label: "Audio output devices",
+          icon: "info",
+          onPress: async () => {
+            try {
+              Alert.alert("Audio output", await KatExtras.outputDevices());
+            } catch (e) {
+              toast("Output info unavailable");
+            }
+          },
         },
-      })),
-      {
-        label: "Audio output devices",
-        icon: "info",
-        onPress: async () => {
-          try {
-            Alert.alert("Audio output", await KatExtras.outputDevices());
-          } catch (e) {
-            toast("Output info unavailable");
-          }
-        },
-      },
-    ],
-  });
+      ],
+    });
 
   // Now-playing options behind the vertical-dots button.
   const playerMenu = () => {
@@ -4006,7 +4140,9 @@ export default function App() {
               title: "Sleep timer",
               items: [0, 5, 10, 15, 30, 45, 60].map((m) => ({
                 label:
-                  m === 0 ? "Off" : `${m} minutes${sleepMin === m ? " \u2713" : ""}`,
+                  m === 0
+                    ? "Off"
+                    : `${m} minutes${sleepMin === m ? " \u2713" : ""}`,
                 icon: "timer",
                 onPress: () => setSleep(m),
               })),
@@ -4037,13 +4173,17 @@ export default function App() {
     const artUri = current.artwork || null;
     const qIdx = queue.findIndex((q) => String(q.id) === String(current.id));
     const wrapQ = repeat === RepeatMode.Queue && queue.length > 1;
-    const prevTrack = qIdx >= 0
-      ? (queue[qIdx - 1] || (wrapQ ? queue[queue.length - 1] : null)) : null;
-    const nextTrack = qIdx >= 0
-      ? (queue[qIdx + 1] || (wrapQ ? queue[0] : null)) : null;
-    const displayTrack = carouselPreview ? (byId[String(carouselPreview.id)] || carouselPreview) : current;
+    const prevTrack =
+      qIdx >= 0
+        ? queue[qIdx - 1] || (wrapQ ? queue[queue.length - 1] : null)
+        : null;
+    const nextTrack =
+      qIdx >= 0 ? queue[qIdx + 1] || (wrapQ ? queue[0] : null) : null;
+    const displayTrack = carouselPreview
+      ? byId[String(carouselPreview.id)] || carouselPreview
+      : current;
     const peekSize = DIAL_SIZE - 40;
-    const peekLeft = ((PLAYER_W - 48) - peekSize) / 2;
+    const peekLeft = (PLAYER_W - 48 - peekSize) / 2;
     return (
       <Modal
         visible={playerOpen}
@@ -4094,7 +4234,10 @@ export default function App() {
               <GlassButton
                 style={styles.glassBtn}
                 haptic={settings.haptics}
-                onPress={() => { setDotsHop(h => h + 1); playerMenu(); }}
+                onPress={() => {
+                  setDotsHop((h) => h + 1);
+                  playerMenu();
+                }}
                 accessibilityLabel="Player options"
               >
                 <HopDots trigger={dotsHop} size={28} />
@@ -4111,71 +4254,102 @@ export default function App() {
                 },
               ]}
             >
-              <View style={{width: PLAYER_W - 48, alignItems: "center"}}>
-                {!!prevTrack && (
-                  prevTrack.artwork ? (
+              <View style={{ width: PLAYER_W - 48, alignItems: "center" }}>
+                {!!prevTrack &&
+                  (prevTrack.artwork ? (
                     <Image
-                      source={{uri: prevTrack.artwork}}
-                      style={[styles.carouselPeek, {
-                        width: peekSize, height: peekSize,
-                        borderRadius: peekSize / 2, left: peekLeft,
-                        transform: [{translateX: -PLAYER_W}],
-                      }]}
+                      source={{ uri: prevTrack.artwork }}
+                      style={[
+                        styles.carouselPeek,
+                        {
+                          width: peekSize,
+                          height: peekSize,
+                          borderRadius: peekSize / 2,
+                          left: peekLeft,
+                          transform: [{ translateX: -PLAYER_W }],
+                        },
+                      ]}
                     />
                   ) : (
-                    <View style={[styles.carouselPeek, {
-                      width: peekSize, height: peekSize,
-                      borderRadius: peekSize / 2, left: peekLeft,
-                      transform: [{translateX: -PLAYER_W}],
-                    }]}>
+                    <View
+                      style={[
+                        styles.carouselPeek,
+                        {
+                          width: peekSize,
+                          height: peekSize,
+                          borderRadius: peekSize / 2,
+                          left: peekLeft,
+                          transform: [{ translateX: -PLAYER_W }],
+                        },
+                      ]}
+                    >
                       <BauhausArtwork uri={null} size={peekSize} />
                     </View>
-                  )
-                )}
-                {!!nextTrack && (
-                  nextTrack.artwork ? (
+                  ))}
+                {!!nextTrack &&
+                  (nextTrack.artwork ? (
                     <Image
-                      source={{uri: nextTrack.artwork}}
-                      style={[styles.carouselPeek, {
-                        width: peekSize, height: peekSize,
-                        borderRadius: peekSize / 2, left: peekLeft,
-                        transform: [{translateX: PLAYER_W}],
-                      }]}
+                      source={{ uri: nextTrack.artwork }}
+                      style={[
+                        styles.carouselPeek,
+                        {
+                          width: peekSize,
+                          height: peekSize,
+                          borderRadius: peekSize / 2,
+                          left: peekLeft,
+                          transform: [{ translateX: PLAYER_W }],
+                        },
+                      ]}
                     />
                   ) : (
-                    <View style={[styles.carouselPeek, {
-                      width: peekSize, height: peekSize,
-                      borderRadius: peekSize / 2, left: peekLeft,
-                      transform: [{translateX: PLAYER_W}],
-                    }]}>
+                    <View
+                      style={[
+                        styles.carouselPeek,
+                        {
+                          width: peekSize,
+                          height: peekSize,
+                          borderRadius: peekSize / 2,
+                          left: peekLeft,
+                          transform: [{ translateX: PLAYER_W }],
+                        },
+                      ]}
+                    >
                       <BauhausArtwork uri={null} size={peekSize} />
                     </View>
-                  )
-                )}
-              <BauhausPlayerDial
-                accentColor={settings.accentColor ? playerAccent : animatedAccent}
-                trackId={current.id}
-                playing={playing}
-                waveform={settings.visualizer !== "off"}
-                durationFallback={current.duration}
-                artworkUri={artUri}
-                onArtworkPress={artworkTap}
-                onArtworkLongPress={() => setDetails(current)}
-
-              />
+                  ))}
+                <BauhausPlayerDial
+                  accentColor={
+                    settings.accentColor ? playerAccent : animatedAccent
+                  }
+                  trackId={current.id}
+                  playing={playing}
+                  waveform={settings.visualizer !== "off"}
+                  durationFallback={current.duration}
+                  artworkUri={artUri}
+                  onArtworkPress={artworkTap}
+                  onArtworkLongPress={() => setDetails(current)}
+                />
               </View>
               <Animated.View
                 pointerEvents="none"
-                style={[styles.favPop, {
-                  opacity: favPop,
-                  transform: [{scale: favPop.interpolate({
-                    inputRange: [0, 1], outputRange: [0.4, 1.15],
-                  })}],
-                }]}
+                style={[
+                  styles.favPop,
+                  {
+                    opacity: favPop,
+                    transform: [
+                      {
+                        scale: favPop.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.4, 1.15],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
               >
                 <Icon name="heart" size={84} color="#E10600" />
               </Animated.View>
-              <View style={{alignSelf: "stretch"}}>
+              <View style={{ alignSelf: "stretch" }}>
                 <Text numberOfLines={1} style={styles.playerTitle}>
                   {displayTrack.title}
                 </Text>
@@ -4188,16 +4362,31 @@ export default function App() {
                   <Icon name="download" size={22} color={playerAccent} />
                 </Pressable>
                 {copyTrack && playerOpen && (
-                  <DownloadQualitySheet track={copyTrack} accent={t.primary} foreground={t.onPrimary}
+                  <DownloadQualitySheet
+                    track={copyTrack}
+                    accent={t.primary}
+                    foreground={t.onPrimary}
                     preferred={settings.downloadQuality}
-                    onPreference={downloadQuality => setSettings(prev => ({...prev, downloadQuality}))}
+                    onPreference={(downloadQuality) =>
+                      setSettings((prev) => ({ ...prev, downloadQuality }))
+                    }
                     close={() => setCopyTrack(null)}
                     localCopy={String(copyTrack.id).startsWith("offline-")}
-                    offers={String(copyTrack.id).startsWith("direct:") && directAudio(copyTrack.url)
-                      ? {original:{resolution:"Source file"}} : String(copyTrack.id).startsWith("offline-")
-                      ? {original:{bytes:copyTrack.size}} : null}
+                    offers={
+                      String(copyTrack.id).startsWith("direct:") &&
+                      directAudio(copyTrack.url)
+                        ? { original: { resolution: "Source file" } }
+                        : String(copyTrack.id).startsWith("offline-")
+                        ? { original: { bytes: copyTrack.size } }
+                        : null
+                    }
                     onCancel={() => NativeModules.AureliaOffline?.cancel()}
-                    onDownload={String(copyTrack.id).startsWith("direct:") ? saveDirect : exportOffline} />
+                    onDownload={
+                      String(copyTrack.id).startsWith("direct:")
+                        ? saveDirect
+                        : exportOffline
+                    }
+                  />
                 )}
               </View>
               <View style={styles.artistRow}>
@@ -4211,30 +4400,38 @@ export default function App() {
                       onPress={() => setDetails(current)}
                       hitSlop={8}
                       accessibilityRole="button"
-                      accessibilityLabel={`Audio details: ${formatBadge(displayTrack)}`}
+                      accessibilityLabel={`Audio details: ${formatBadge(
+                        displayTrack,
+                      )}`}
                       style={[
                         styles.codecBadge,
-                        {backgroundColor: "#141414", borderColor: tier.color},
+                        { backgroundColor: "#141414", borderColor: tier.color },
                       ]}
                     >
                       {tier.diamond ? (
-                        <View style={[styles.tierDiamond, {backgroundColor: tier.color}]} />
+                        <View
+                          style={[
+                            styles.tierDiamond,
+                            { backgroundColor: tier.color },
+                          ]}
+                        />
                       ) : tier.bars > 0 ? (
                         <View style={styles.tierBars}>
-                          {[0, 1, 2, 3].map(i => (
+                          {[0, 1, 2, 3].map((i) => (
                             <View
                               key={i}
                               style={{
                                 width: 3,
                                 height: 4 + i * 3,
                                 borderRadius: 1,
-                                backgroundColor: i < tier.bars ? tier.color : "#3A3A3A",
+                                backgroundColor:
+                                  i < tier.bars ? tier.color : "#3A3A3A",
                               }}
                             />
                           ))}
                         </View>
                       ) : null}
-                      <Text style={[styles.codecText, {color: tier.color}]}>
+                      <Text style={[styles.codecText, { color: tier.color }]}>
                         {formatBadge(displayTrack)}
                       </Text>
                     </Pressable>
@@ -4243,7 +4440,12 @@ export default function App() {
               </View>
             </Animated.View>
             <View style={styles.transport}>
-              <GlassButton style={styles.transportBtn} onPress={toggleShuffle} motion="rotate180" haptic={settings.haptics}>
+              <GlassButton
+                style={styles.transportBtn}
+                onPress={toggleShuffle}
+                motion="rotate180"
+                haptic={settings.haptics}
+              >
                 <LineIcon
                   name="shuffle"
                   color={shuffled ? playerControlAccent : "#FFFFFF"}
@@ -4273,7 +4475,12 @@ export default function App() {
                 haptic={settings.haptics}
                 onPress={() => skipNext()}
               />
-              <GlassButton style={styles.transportBtn} onPress={cycleRepeat} motion="rotate360" haptic={settings.haptics}>
+              <GlassButton
+                style={styles.transportBtn}
+                onPress={cycleRepeat}
+                motion="rotate360"
+                haptic={settings.haptics}
+              >
                 <LineIcon
                   name="repeat"
                   color={repeat !== RepeatMode.Off ? "#F2C200" : "#FFFFFF"}
@@ -4285,7 +4492,13 @@ export default function App() {
             </View>
             <View style={styles.playerActions}>
               <Pressable
-                style={({pressed}) => [styles.playerAction, {opacity: pressed ? 0.65 : 1, transform: [{scale: pressed ? 0.9 : 1}]}]}
+                style={({ pressed }) => [
+                  styles.playerAction,
+                  {
+                    opacity: pressed ? 0.65 : 1,
+                    transform: [{ scale: pressed ? 0.9 : 1 }],
+                  },
+                ]}
                 onPress={() => showLyrics(current)}
                 accessibilityRole="button"
                 accessibilityLabel="Lyrics"
@@ -4294,7 +4507,13 @@ export default function App() {
                 <Text style={styles.playerActionLabel}>Lyrics</Text>
               </Pressable>
               <Pressable
-                style={({pressed}) => [styles.playerAction, {opacity: pressed ? 0.65 : 1, transform: [{scale: pressed ? 0.9 : 1}]}]}
+                style={({ pressed }) => [
+                  styles.playerAction,
+                  {
+                    opacity: pressed ? 0.65 : 1,
+                    transform: [{ scale: pressed ? 0.9 : 1 }],
+                  },
+                ]}
                 onPress={cycleAb}
                 accessibilityRole="button"
                 accessibilityLabel="A-B repeat"
@@ -4305,7 +4524,13 @@ export default function App() {
                 </Text>
               </Pressable>
               <Pressable
-                style={({pressed}) => [styles.playerAction, {opacity: pressed ? 0.65 : 1, transform: [{scale: pressed ? 0.9 : 1}]}]}
+                style={({ pressed }) => [
+                  styles.playerAction,
+                  {
+                    opacity: pressed ? 0.65 : 1,
+                    transform: [{ scale: pressed ? 0.9 : 1 }],
+                  },
+                ]}
                 onPress={() => openSettingsAt("studio")}
                 accessibilityRole="button"
                 accessibilityLabel="Sound studio"
@@ -4314,7 +4539,13 @@ export default function App() {
                 <Text style={styles.playerActionLabel}>Sound</Text>
               </Pressable>
               <Pressable
-                style={({pressed}) => [styles.playerAction, {opacity: pressed ? 0.65 : 1, transform: [{scale: pressed ? 0.9 : 1}]}]}
+                style={({ pressed }) => [
+                  styles.playerAction,
+                  {
+                    opacity: pressed ? 0.65 : 1,
+                    transform: [{ scale: pressed ? 0.9 : 1 }],
+                  },
+                ]}
                 onPress={openOutputRouteMenu}
                 accessibilityRole="button"
                 accessibilityLabel="Output route"
@@ -4335,15 +4566,23 @@ export default function App() {
           </Animated.View>
           {playerQueueOpen && (
             <Animated.View
-              style={[styles.queueSheet, {transform: [{translateY: queueSheetY}]}]}
+              style={[
+                styles.queueSheet,
+                { transform: [{ translateY: queueSheetY }] },
+              ]}
             >
               <View
                 pointerEvents="none"
-                style={[StyleSheet.absoluteFill, {
-                  backgroundColor: (artworkPalette && artworkPalette.mid) || "#000000",
-                  opacity: 0.1,
-                  borderTopLeftRadius: 28, borderTopRightRadius: 28,
-                }]}
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor:
+                      (artworkPalette && artworkPalette.mid) || "#000000",
+                    opacity: 0.1,
+                    borderTopLeftRadius: 28,
+                    borderTopRightRadius: 28,
+                  },
+                ]}
               />
               <View {...queueHeaderHandlers}>
                 <View style={styles.queueGrabWrap}>
@@ -4357,7 +4596,7 @@ export default function App() {
                     fallbackBg="#1A1A1A"
                     iconColor="#8A8A8A"
                   />
-                  <View style={{flex: 1, minWidth: 0, marginLeft: 10}}>
+                  <View style={{ flex: 1, minWidth: 0, marginLeft: 10 }}>
                     <Text numberOfLines={1} style={styles.queueMiniTitle}>
                       {current.title}
                     </Text>
@@ -4396,43 +4635,94 @@ export default function App() {
                 </View>
                 <View style={styles.queueHead}>
                   <Text style={styles.queueTitle}>Queue</Text>
-                  <Pressable onPress={toggleShuffle} hitSlop={8} accessibilityRole="button" accessibilityLabel="Shuffle queue" style={{marginRight: 14}}>
-                    <Icon name="shuffle" size={20} color={shuffled ? "#E5322D" : "#FFFFFF"} />
+                  <Pressable
+                    onPress={toggleShuffle}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Shuffle queue"
+                    style={{ marginRight: 14 }}
+                  >
+                    <Icon
+                      name="shuffle"
+                      size={20}
+                      color={shuffled ? "#E5322D" : "#FFFFFF"}
+                    />
                   </Pressable>
-                  <Pressable onPress={cycleRepeat} hitSlop={8} accessibilityRole="button" accessibilityLabel="Repeat mode" style={{marginRight: 14}}>
-                    <Icon name="repeat" size={20} color={repeat !== RepeatMode.Off ? "#E5322D" : "#FFFFFF"} />
+                  <Pressable
+                    onPress={cycleRepeat}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Repeat mode"
+                    style={{ marginRight: 14 }}
+                  >
+                    <Icon
+                      name="repeat"
+                      size={20}
+                      color={repeat !== RepeatMode.Off ? "#E5322D" : "#FFFFFF"}
+                    />
                   </Pressable>
                   <Pressable
                     hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel="Save queue to playlist"
-                    style={{marginRight: 14}}
+                    style={{ marginRight: 14 }}
                     onPress={() => {
-                      const ids = queue.map((q) => String(q.id)).filter((id) => byId[id]);
-                      if (!ids.length) { toast("Nothing local to save"); return; }
+                      const ids = queue
+                        .map((q) => String(q.id))
+                        .filter((id) => byId[id]);
+                      if (!ids.length) {
+                        toast("Nothing local to save");
+                        return;
+                      }
                       const name = availablePlaylistName("Queue", playlists);
-                      const record = createPlaylistRecord(playlists, name, ids, Date.now());
+                      const record = createPlaylistRecord(
+                        playlists,
+                        name,
+                        ids,
+                        Date.now(),
+                      );
                       setPlaylists((prev) => [record, ...prev]);
                       toast(`Saved as ${name}`);
-                    }}>
-                    <Text style={{color: "#FFFFFF", fontSize: 13, fontWeight: "700"}}>Save</Text>
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: "#FFFFFF",
+                        fontSize: 13,
+                        fontWeight: "700",
+                      }}
+                    >
+                      Save
+                    </Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => runPlaybackOperation("queueEdit", async () => {
-                      const idx = await TrackPlayer.getActiveTrackIndex();
-                      const q = await TrackPlayer.getQueue();
-                      const upcoming = q.map((_, i) => i).filter(i => i > idx);
-                      if (upcoming.length) {
-                        await TrackPlayer.remove(upcoming);
-                        await refreshQueue();
-                        toast("Up next cleared");
-                      }
-                    }).catch(() => toast("Queue operation failed"))}
+                    onPress={() =>
+                      runPlaybackOperation("queueEdit", async () => {
+                        const idx = await TrackPlayer.getActiveTrackIndex();
+                        const q = await TrackPlayer.getQueue();
+                        const upcoming = q
+                          .map((_, i) => i)
+                          .filter((i) => i > idx);
+                        if (upcoming.length) {
+                          await TrackPlayer.remove(upcoming);
+                          await refreshQueue();
+                          toast("Up next cleared");
+                        }
+                      }).catch(() => toast("Queue operation failed"))
+                    }
                     hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel="Clear up next"
                   >
-                    <Text style={{color: DESTRUCTIVE, fontSize: 13, fontWeight: "700"}}>Clear up next</Text>
+                    <Text
+                      style={{
+                        color: DESTRUCTIVE,
+                        fontSize: 13,
+                        fontWeight: "700",
+                      }}
+                    >
+                      Clear up next
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -4449,14 +4739,17 @@ export default function App() {
                 data={queue}
                 extraData={dragSlot}
                 scrollEnabled={!queueDragging}
-                keyExtractor={(item, index) => item.entryId || `${item.id}-${index}`}
+                keyExtractor={(item, index) =>
+                  item.entryId || `${item.id}-${index}`
+                }
                 initialScrollIndex={Math.max(
                   0,
-                  queue.findIndex((q) => String(q.id) === String(current.id)) - 2,
+                  queue.findIndex((q) => String(q.id) === String(current.id)) -
+                    2,
                 )}
                 getItemLayout={(_, index) => {
                   const len = settings.compact ? 63 : 75;
-                  return {length: len, offset: len * index, index};
+                  return { length: len, offset: len * index, index };
                 }}
                 renderItem={({ item, index }) => (
                   <QueueRow
@@ -4464,23 +4757,40 @@ export default function App() {
                     index={index}
                     list={queue}
                     t={t}
-                    isCurrent={item.entryId && current.entryId ? item.entryId === current.entryId : String(item.id) === String(current.id)}
+                    isCurrent={
+                      item.entryId && current.entryId
+                        ? item.entryId === current.entryId
+                        : String(item.id) === String(current.id)
+                    }
                     isFav={favouriteIds.has(String(item.id))}
                     compact={settings.compact}
                     isPlaying={playing}
-                    shift={dragSlot && index !== dragSlot.from
-                      ? (dragSlot.from < dragSlot.to && index > dragSlot.from && index <= dragSlot.to
+                    shift={
+                      dragSlot && index !== dragSlot.from
+                        ? dragSlot.from < dragSlot.to &&
+                          index > dragSlot.from &&
+                          index <= dragSlot.to
                           ? -(settings.compact ? 63 : 75)
-                          : dragSlot.from > dragSlot.to && index >= dragSlot.to && index < dragSlot.from
-                            ? (settings.compact ? 63 : 75) : 0)
-                      : 0}
+                          : dragSlot.from > dragSlot.to &&
+                            index >= dragSlot.to &&
+                            index < dragSlot.from
+                          ? settings.compact
+                            ? 63
+                            : 75
+                          : 0
+                        : 0
+                    }
                     onDragState={(dragging) => {
                       setQueueDragging(dragging);
                       if (!dragging) setDragSlot(null);
                     }}
-                    onDragMove={(from, to) => setDragSlot((prev) =>
-                      prev && prev.from === from && prev.to === to
-                        ? prev : {from, to})}
+                    onDragMove={(from, to) =>
+                      setDragSlot((prev) =>
+                        prev && prev.from === from && prev.to === to
+                          ? prev
+                          : { from, to },
+                      )
+                    }
                     onSkip={(track, idx) => {
                       closeQueueSheet();
                       if (String(track.id) === String(current.id)) return;
@@ -4490,27 +4800,46 @@ export default function App() {
                         await TrackPlayer.play().catch(() => {});
                       }).catch(() => toast("Queue operation failed"));
                     }}
-
-                    onRemove={(track) => runPlaybackOperation("queueEdit", async () => {
-                      const r = await resolveQueueIndex(track);
-                      if (r.index < 0) return;
-                      const removed = r.queue[r.index];
-                      await TrackPlayer.remove(r.index);
-                      await refreshQueue();
-                      const entry = {track: removed, index: r.index, expiresAt: Date.now() + 5000};
-                      setUndo(entry);
-                      setTimeout(() => { if (undoRef.current === entry) setUndo(null); }, 5000);
-                    }).catch(() => toast("Queue operation failed"))}
-                    onReorder={(track, to) => runPlaybackOperation("queueEdit", async () => {
-                      const r = await resolveQueueIndex(track);
-                      if (r.index < 0) return;
-                      const target = Math.max(0, Math.min(r.queue.length - 1, to));
-                      if (target !== r.index) { await TrackPlayer.move(r.index, target); await refreshQueue(); }
-                    }).catch(() => toast("Queue operation failed"))}
+                    onRemove={(track) =>
+                      runPlaybackOperation("queueEdit", async () => {
+                        const r = await resolveQueueIndex(track);
+                        if (r.index < 0) return;
+                        const removed = r.queue[r.index];
+                        await TrackPlayer.remove(r.index);
+                        await refreshQueue();
+                        const entry = {
+                          track: removed,
+                          index: r.index,
+                          expiresAt: Date.now() + 5000,
+                        };
+                        setUndo(entry);
+                        setTimeout(() => {
+                          if (undoRef.current === entry) setUndo(null);
+                        }, 5000);
+                      }).catch(() => toast("Queue operation failed"))
+                    }
+                    onReorder={(track, to) =>
+                      runPlaybackOperation("queueEdit", async () => {
+                        const r = await resolveQueueIndex(track);
+                        if (r.index < 0) return;
+                        const target = Math.max(
+                          0,
+                          Math.min(r.queue.length - 1, to),
+                        );
+                        if (target !== r.index) {
+                          await TrackPlayer.move(r.index, target);
+                          await refreshQueue();
+                        }
+                      }).catch(() => toast("Queue operation failed"))
+                    }
                   />
                 )}
               />
-              {renderBackToTop(queueShowTop, () => scrollListToTop(queueListRef), 28)}
+              {renderBackToTop(
+                queueShowTop,
+                () => scrollListToTop(queueListRef),
+                28,
+              )}
             </Animated.View>
           )}
         </View>
@@ -4526,7 +4855,7 @@ export default function App() {
       <Animated.View
         style={[
           styles.mini,
-          {transform: [{translateY: miniSlide}]},
+          { transform: [{ translateY: miniSlide }] },
           {
             backgroundColor: t.card,
             borderColor: t.line,
@@ -4539,7 +4868,6 @@ export default function App() {
         ]}
         {...miniTouchHandlers}
       >
-
         <MiniProgress
           durationFallback={current.duration}
           accentColor={t.primary}
@@ -4682,8 +5010,8 @@ export default function App() {
           <AccentPicker
             value={settings.accentColor}
             theme={t}
-            onChange={accentColor =>
-              setSettings(previous => ({
+            onChange={(accentColor) =>
+              setSettings((previous) => ({
                 ...previous,
                 accentColor,
               }))
@@ -4699,7 +5027,9 @@ export default function App() {
             label="Chroma halo"
             sub="Artwork colours wander behind the player"
             value={settings.gradientBackground !== false}
-            onChange={(v) => setSettings((s) => ({ ...s, gradientBackground: v }))}
+            onChange={(v) =>
+              setSettings((s) => ({ ...s, gradientBackground: v }))
+            }
           />
           <Text style={[styles.section, { color: t.dim }]}>PLAYBACK</Text>
           <SettingRow
@@ -4737,10 +5067,11 @@ export default function App() {
             onPress={() =>
               setMenu({
                 title: "Equalizer preset",
-                items: EQ_PRESETS.map(preset => ({
+                items: EQ_PRESETS.map((preset) => ({
                   label:
-                    `${normalizePreset(settings.eq) === preset.id ? "✓ " : ""}` +
-                    preset.label,
+                    `${
+                      normalizePreset(settings.eq) === preset.id ? "✓ " : ""
+                    }` + preset.label,
                   onPress: () => applyEqualizerPreset(preset.id),
                 })),
               })
@@ -4753,26 +5084,28 @@ export default function App() {
               {eqBusy
                 ? "Applying..."
                 : settings.eq === "custom"
-                  ? "My Sound"
-                  : getPresetLabel(settings.eq)}
+                ? "My Sound"
+                : getPresetLabel(settings.eq)}
             </Text>
           </Pressable>
-          <View onLayout={(e) => { studioYRef.current = e.nativeEvent.layout.y; }}>
-          <SoundStudio
-            theme={t}
-            state={eqState}
-            busy={eqBusy || !storageReady}
-            sessionAvailable={audioSession?.available === true}
-            preset={settings.eq}
-            hasCustomProfile={
-              isValidCustomProfile(settings.customEq)
-            }
-            onLoad={loadStudio}
-            onPreset={selectStudioPreset}
-            onBand={changeStudioBand}
-            onRestoreCustom={restoreStudioProfile}
-            onReset={resetStudio}
-          />
+          <View
+            onLayout={(e) => {
+              studioYRef.current = e.nativeEvent.layout.y;
+            }}
+          >
+            <SoundStudio
+              theme={t}
+              state={eqState}
+              busy={eqBusy || !storageReady}
+              sessionAvailable={audioSession?.available === true}
+              preset={settings.eq}
+              hasCustomProfile={isValidCustomProfile(settings.customEq)}
+              onLoad={loadStudio}
+              onPreset={selectStudioPreset}
+              onBand={changeStudioBand}
+              onRestoreCustom={restoreStudioProfile}
+              onReset={resetStudio}
+            />
           </View>
 
           <Text style={[styles.section, { color: t.dim }]}>CAST & WIDGET</Text>
@@ -4833,38 +5166,58 @@ export default function App() {
               onPress={async () => {
                 try {
                   await KatExtras.setOutputRoute(route);
-                  toast(route === "auto" ? "Audio output: auto" : `Audio output: ${route}`);
+                  toast(
+                    route === "auto"
+                      ? "Audio output: auto"
+                      : `Audio output: ${route}`,
+                  );
                 } catch (e) {
                   toast(`No ${route} device available`);
                 }
               }}
             >
               <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
-                {route === "auto" ? "Output: auto (system)" : `Output: ${route}`}
+                {route === "auto"
+                  ? "Output: auto (system)"
+                  : `Output: ${route}`}
               </Text>
               <Icon name="volume" size={22} color={t.dim} />
             </Pressable>
           ))}
           <Pressable
             style={[styles.settingRow, { borderColor: t.line }]}
-            onPress={() => runPlaybackOperation("recover", async () => {
-              const q = await TrackPlayer.getQueue().catch(() => []);
-              const idx = await TrackPlayer.getActiveTrackIndex().catch(() => null);
-              const prog = await TrackPlayer.getProgress().catch(() => ({position: 0}));
-              const st = await TrackPlayer.getPlaybackState().catch(() => null);
-              if (!q.length || idx === null || idx === undefined) {
-                toast("Nothing to recover");
-                return;
-              }
-              const wasPlaying = st && (st.state === State.Playing || st.state === State.Buffering);
-              await TrackPlayer.reset();
-              await TrackPlayer.add(q);
-              await TrackPlayer.skip(idx);
-              if (prog.position > 1) { await TrackPlayer.seekTo(prog.position); }
-              if (wasPlaying) { await TrackPlayer.play().catch(() => {}); }
-              await refreshQueue();
-              toast("Playback recovered");
-            }).catch(() => toast("Recovery failed"))}
+            onPress={() =>
+              runPlaybackOperation("recover", async () => {
+                const q = await TrackPlayer.getQueue().catch(() => []);
+                const idx = await TrackPlayer.getActiveTrackIndex().catch(
+                  () => null,
+                );
+                const prog = await TrackPlayer.getProgress().catch(() => ({
+                  position: 0,
+                }));
+                const st = await TrackPlayer.getPlaybackState().catch(
+                  () => null,
+                );
+                if (!q.length || idx === null || idx === undefined) {
+                  toast("Nothing to recover");
+                  return;
+                }
+                const wasPlaying =
+                  st &&
+                  (st.state === State.Playing || st.state === State.Buffering);
+                await TrackPlayer.reset();
+                await TrackPlayer.add(q);
+                await TrackPlayer.skip(idx);
+                if (prog.position > 1) {
+                  await TrackPlayer.seekTo(prog.position);
+                }
+                if (wasPlaying) {
+                  await TrackPlayer.play().catch(() => {});
+                }
+                await refreshQueue();
+                toast("Playback recovered");
+              }).catch(() => toast("Recovery failed"))
+            }
           >
             <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
               Recover playback
@@ -4937,7 +5290,9 @@ export default function App() {
               Check for OTA update
             </Text>
             <Text style={{ color: t.dim }}>
-              {otaState && otaState.downloading ? "Downloading…" : `v${VERSION}`}
+              {otaState && otaState.downloading
+                ? "Downloading…"
+                : `v${VERSION}`}
             </Text>
           </Pressable>
           <Text style={[styles.section, { color: t.dim }]}>ABOUT</Text>
@@ -4973,15 +5328,32 @@ export default function App() {
 
   const renderSearch = () => {
     const tabs = (
-      <View style={{flexDirection: "row", marginVertical: 8}}>
+      <View style={{ flexDirection: "row", marginVertical: 8 }}>
         {["On device", "YouTube Music"].map((label, index) => {
           const selected = searchOnline === (index === 1);
           return (
-            <Pressable key={label} accessibilityRole="tab" accessibilityState={{selected}}
+            <Pressable
+              key={label}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
               onPress={() => setSearchOnline(index === 1)}
-              style={{flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center",
-                borderBottomWidth: 2, borderColor: selected ? t.primary : "transparent"}}>
-              <Text style={{color: selected ? t.primary : t.dim, fontWeight: "700"}}>{label}</Text>
+              style={{
+                flex: 1,
+                minHeight: 48,
+                alignItems: "center",
+                justifyContent: "center",
+                borderBottomWidth: 2,
+                borderColor: selected ? t.primary : "transparent",
+              }}
+            >
+              <Text
+                style={{
+                  color: selected ? t.primary : t.dim,
+                  fontWeight: "700",
+                }}
+              >
+                {label}
+              </Text>
             </Pressable>
           );
         })}
@@ -4998,13 +5370,21 @@ export default function App() {
           {pageHeader}
           {tabs}
           {searchOnline ? (
-            <OnlineSearchSection query={query} theme={t}
-              onPressTrack={openOnlineTrack} onQueueTrack={queueOnlineTrack}
-              next={online.upcoming[0]} count={online.upcoming.length}
-              onStart={() => dispatchOnline({type: "next"})}
-              revision={online.revision} />
+            <OnlineSearchSection
+              query={query}
+              theme={t}
+              onPressTrack={openOnlineTrack}
+              onQueueTrack={queueOnlineTrack}
+              next={online.upcoming[0]}
+              count={online.upcoming.length}
+              onStart={() => dispatchOnline({ type: "next" })}
+              revision={online.revision}
+            />
           ) : (
-            <Empty title="Search your collection" sub="Songs, albums and artists — all offline." />
+            <Empty
+              title="Search your collection"
+              sub="Songs, albums and artists — all offline."
+            />
           )}
         </ScrollView>
       );
@@ -5095,7 +5475,9 @@ export default function App() {
   // so the whole page scrolls — not just the track rows.
   const pageHeader = group ? null : (
     <View style={{ marginHorizontal: -14 }}>
-      <Text style={[styles.kicker, { color: t.primary }]}>{tab === "Search" && searchOnline ? "YOUTUBE MUSIC" : "LOCAL LIBRARY"}</Text>
+      <Text style={[styles.kicker, { color: t.primary }]}>
+        {tab === "Search" && searchOnline ? "YOUTUBE MUSIC" : "LOCAL LIBRARY"}
+      </Text>
       <Text style={[styles.masthead, { color: t.text }]}>
         {tab === "Library"
           ? "Library"
@@ -5103,16 +5485,18 @@ export default function App() {
           ? "Playlists"
           : "Aurelia"}
       </Text>
-      {!(tab === "Search" && searchOnline) && <Text style={[styles.mastSub, { color: t.dim }]}>
-        {allTracks.length} TRACKS •{" "}
-        {fmtDur(
-          allTracks.reduce((a, x) => a + (x.duration || 0), 0),
-        ).toUpperCase()}{" "}
-        ·{" "}
-        {fmtSize(
-          allTracks.reduce((a, x) => a + (x.size || 0), 0),
-        ).toUpperCase()}
-      </Text>}
+      {!(tab === "Search" && searchOnline) && (
+        <Text style={[styles.mastSub, { color: t.dim }]}>
+          {allTracks.length} TRACKS •{" "}
+          {fmtDur(
+            allTracks.reduce((a, x) => a + (x.duration || 0), 0),
+          ).toUpperCase()}{" "}
+          ·{" "}
+          {fmtSize(
+            allTracks.reduce((a, x) => a + (x.size || 0), 0),
+          ).toUpperCase()}
+        </Text>
+      )}
       {tab !== "Search" && !group && allTracks.length > 0 && (
         <View style={styles.shuffleRow}>
           <Pressable
@@ -5140,7 +5524,11 @@ export default function App() {
             value={query}
             onChangeText={setQuery}
             autoFocus={tab === "Search"}
-            placeholder={tab === "Search" && searchOnline ? "Search YouTube Music" : "Search songs, albums, artists"}
+            placeholder={
+              tab === "Search" && searchOnline
+                ? "Search YouTube Music"
+                : "Search songs, albums, artists"
+            }
             placeholderTextColor={t.dim}
             style={[styles.searchInput, { color: t.text }]}
             returnKeyType="search"
@@ -5171,8 +5559,7 @@ export default function App() {
               style={[
                 styles.chip,
                 {
-                  backgroundColor:
-                    chip === c ? t.accentSoft : t.chip,
+                  backgroundColor: chip === c ? t.accentSoft : t.chip,
                   borderColor: chip === c ? t.primary : t.line,
                 },
               ]}
@@ -5371,12 +5758,21 @@ export default function App() {
           >
             <Icon name="search" size={24} color={t.text} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Add audio" onPress={() =>
-            Alert.alert("Add audio", "Choose a source", [
-              {text: "Cancel", style: "cancel"},
-              {text: "Import files", onPress: importFiles},
-              {text: "Download from link", onPress: () => setOfflineOpen(true)},
-            ])} style={styles.iconBtn}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add audio"
+            onPress={() =>
+              Alert.alert("Add audio", "Choose a source", [
+                { text: "Cancel", style: "cancel" },
+                { text: "Import files", onPress: importFiles },
+                {
+                  text: "Download from link",
+                  onPress: () => setOfflineOpen(true),
+                },
+              ])
+            }
+            style={styles.iconBtn}
+          >
             <Icon name="plus" size={26} color={t.text} />
           </Pressable>
           <Pressable
@@ -5428,45 +5824,41 @@ export default function App() {
             Removed {undo.track.title}
           </Text>
           <Pressable
-            onPress={() => runPlaybackOperation("queueEdit", async () => {
-              const entry = undoRef.current;
+            onPress={() =>
+              runPlaybackOperation("queueEdit", async () => {
+                const entry = undoRef.current;
 
-              if (
-                !entry ||
-                entry !== undo ||
-                Date.now() >= entry.expiresAt
-              ) {
-                return;
-              }
+                if (!entry || entry !== undo || Date.now() >= entry.expiresAt) {
+                  return;
+                }
 
-              const nativeQueue = await TrackPlayer.getQueue();
+                const nativeQueue = await TrackPlayer.getQueue();
 
-              if (
-                undoRef.current !== entry ||
-                Date.now() >= entry.expiresAt
-              ) {
-                return;
-              }
+                if (
+                  undoRef.current !== entry ||
+                  Date.now() >= entry.expiresAt
+                ) {
+                  return;
+                }
 
-              const insertIndex = Math.max(
-                0,
-                Math.min(entry.index, nativeQueue.length),
-              );
+                const insertIndex = Math.max(
+                  0,
+                  Math.min(entry.index, nativeQueue.length),
+                );
 
-              await TrackPlayer.add(
-                entry.track,
-                insertIndex === nativeQueue.length
-                  ? undefined
-                  : insertIndex,
-              );
+                await TrackPlayer.add(
+                  entry.track,
+                  insertIndex === nativeQueue.length ? undefined : insertIndex,
+                );
 
-              if (undoRef.current === entry) {
-                setUndo(null);
-              }
+                if (undoRef.current === entry) {
+                  setUndo(null);
+                }
 
-              await refreshQueue();
-              toast("Track restored");
-            }).catch(() => toast("Queue operation failed"))}
+                await refreshQueue();
+                toast("Track restored");
+              }).catch(() => toast("Queue operation failed"))
+            }
           >
             <Text style={{ color: t.primary, fontWeight: "700" }}>UNDO</Text>
           </Pressable>
@@ -5499,9 +5891,9 @@ export default function App() {
 
             const now = Date.now();
 
-            setPlaylists(previous => {
+            setPlaylists((previous) => {
               const playlist = previous.find(
-                item => item.id === managedPlaylistId,
+                (item) => item.id === managedPlaylistId,
               );
 
               if (!playlist) return previous;
@@ -5519,40 +5911,30 @@ export default function App() {
               );
             });
           }}
-          onRemove={ids => {
+          onRemove={(ids) => {
             if (!storageReadyRef.current) return;
 
             const now = Date.now();
 
-            setPlaylists(previous =>
-              removePlaylistTracks(
-                previous,
-                managedPlaylistId,
-                ids,
-                now,
-              ),
+            setPlaylists((previous) =>
+              removePlaylistTracks(previous, managedPlaylistId, ids, now),
             );
           }}
-          onAdd={ids => {
+          onAdd={(ids) => {
             if (!storageReadyRef.current) return;
 
             const now = Date.now();
 
-            setPlaylists(previous =>
-              addPlaylistTracks(
-                previous,
-                managedPlaylistId,
-                ids,
-                now,
-              ),
+            setPlaylists((previous) =>
+              addPlaylistTracks(previous, managedPlaylistId, ids, now),
             );
           }}
-          onDescription={description => {
+          onDescription={(description) => {
             if (!storageReadyRef.current) return;
 
             const now = Date.now();
 
-            setPlaylists(previous =>
+            setPlaylists((previous) =>
               setPlaylistDescription(
                 previous,
                 managedPlaylistId,
@@ -5776,20 +6158,44 @@ export default function App() {
         </Pressable>
       </Modal>
 
-      {offlineOpen && <OfflineAudioSheet onClose={() => setOfflineOpen(false)}
-        onSave={saveOffline} accent={t.primary} foreground={t.onPrimary}
-        preferred={settings.downloadQuality}
-        onPreference={downloadQuality => setSettings(prev => ({...prev, downloadQuality}))} />}
+      {offlineOpen && (
+        <OfflineAudioSheet
+          onClose={() => setOfflineOpen(false)}
+          onSave={saveOffline}
+          accent={t.primary}
+          foreground={t.onPrimary}
+          preferred={settings.downloadQuality}
+          onPreference={(downloadQuality) =>
+            setSettings((prev) => ({ ...prev, downloadQuality }))
+          }
+        />
+      )}
       <OfficialOnlinePlayer
-        accent={t.primary} foreground={t.onPrimary}
+        accent={t.primary}
+        foreground={t.onPrimary}
         key={online.revision}
         track={online.track}
         queue={online.upcoming}
         hasPrevious={online.previous.length > 0}
         beforeOpen={pauseForOnline}
         library={allTracks}
-        onNative={item => {
-          dispatchOnline({type: "close"});
+        onNative={(item) => {
+          dispatchOnline({ type: "close" });
+          if (item.source === "direct") {
+            return streamTrack(item, item.url)
+              .then(() => {
+                openPlayer();
+              })
+              .catch(() => {
+                toast("Unable to start streaming");
+              })
+              .finally(() =>
+                refreshQueue().catch(() => {
+                  toast("Unable to refresh queue");
+                })
+              );
+          }
+
           return runPlaybackOperation("playOnlineSource", async () => {
             await setupPlayer();
             try {
@@ -5803,12 +6209,16 @@ export default function App() {
             }
           }).catch(() => toast("Could not start this file"));
         }}
-        onClose={() => dispatchOnline({type: "close"})}
-        onNext={() => dispatchOnline({type: "next"})}
-        onPrev={() => dispatchOnline({type: "prev"})}
+        onClose={() => dispatchOnline({ type: "close" })}
+        onNext={() => dispatchOnline({ type: "next" })}
+        onPrev={() => dispatchOnline({ type: "prev" })}
         onQueue={queueOnlineTrack}
       />
-      <Modal visible={carMode} animationType="fade" onRequestClose={() => setCarMode(false)}>
+      <Modal
+        visible={carMode}
+        animationType="fade"
+        onRequestClose={() => setCarMode(false)}
+      >
         <CarMode
           track={current}
           playing={playing}
@@ -5853,12 +6263,9 @@ export default function App() {
               ])}
               lyrics={lyrics}
               accent={playerControlAccent}
-              onUpdate={result => {
-                setLyricsState(previous => {
-                  if (
-                    !previous ||
-                    previous.track !== result.track
-                  ) {
+              onUpdate={(result) => {
+                setLyricsState((previous) => {
+                  if (!previous || previous.track !== result.track) {
                     return previous;
                   }
 
@@ -5910,11 +6317,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
   },
   tierBars: {
-    flexDirection: "row", alignItems: "flex-end", gap: 2, marginRight: 7,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 2,
+    marginRight: 7,
   },
   tierDiamond: {
-    width: 8, height: 8, marginRight: 8,
-    transform: [{rotate: "45deg"}],
+    width: 8,
+    height: 8,
+    marginRight: 8,
+    transform: [{ rotate: "45deg" }],
   },
   playerNav: {
     borderTopWidth: 0,
@@ -6180,23 +6592,36 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 16,
   },
-  queueGrabWrap: {alignItems: "center", paddingVertical: 6},
+  queueGrabWrap: { alignItems: "center", paddingVertical: 6 },
   queueGrab: {
-    width: 40, height: 4, borderRadius: 2, backgroundColor: "#3A3A3A",
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#3A3A3A",
   },
   queueMini: {
-    flexDirection: "row", alignItems: "center", paddingVertical: 8,
-    borderBottomWidth: 1, borderBottomColor: "#1C1C1C",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "#1C1C1C",
   },
-  queueMiniArt: {width: 44, height: 44, borderRadius: 6},
-  queueMiniTitle: {color: "#FFFFFF", fontSize: 15, fontWeight: "600"},
-  queueMiniArtist: {color: "#9A9A9A", fontSize: 13, marginTop: 2},
+  queueMiniArt: { width: 44, height: 44, borderRadius: 6 },
+  queueMiniTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  queueMiniArtist: { color: "#9A9A9A", fontSize: 13, marginTop: 2 },
   queueMiniCtrl: {
-    width: 44, height: 44, alignItems: "center", justifyContent: "center",
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   queueMiniPlay: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFFFFF",
-    alignItems: "center", justifyContent: "center",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
   },
   queueHead: {
     flexDirection: "row",
@@ -6207,17 +6632,31 @@ const styles = StyleSheet.create({
   },
   queueTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "700" },
   queueHandleBar: {
-    alignItems: "center", paddingTop: 2, paddingBottom: 6, gap: 1,
+    alignItems: "center",
+    paddingTop: 2,
+    paddingBottom: 6,
+    gap: 1,
   },
-  queueHandleText: {color: "#FFFFFF", fontSize: 14, fontWeight: "500"},
+  queueHandleText: { color: "#FFFFFF", fontSize: 14, fontWeight: "500" },
   favPop: {
-    position: "absolute", alignSelf: "center", top: "38%", zIndex: 5,
+    position: "absolute",
+    alignSelf: "center",
+    top: "38%",
+    zIndex: 5,
   },
   carouselPeek: {
-    position: "absolute", top: 20, backgroundColor: "#141414",
+    position: "absolute",
+    top: 20,
+    backgroundColor: "#141414",
   },
   queueRow: { height: 56, justifyContent: "center" },
-  queueRowActions: { position: "absolute", right: 0, top: 14, flexDirection: "row", gap: 18 },
+  queueRowActions: {
+    position: "absolute",
+    right: 0,
+    top: 14,
+    flexDirection: "row",
+    gap: 18,
+  },
   queueAction: { color: "#BDBDBD", fontSize: 17, fontWeight: "700" },
   queueRowTitle: { color: "#E8E8E8", fontSize: 16 },
   queueRowActive: { color: "#D0021B", fontWeight: "700" },
@@ -6259,22 +6698,44 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
   playerAppTitle: {
-    flex: 1, textAlign: "center", color: "#FFFFFF",
-    fontSize: 15, fontWeight: "600", letterSpacing: 7,
+    flex: 1,
+    textAlign: "center",
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "600",
+    letterSpacing: 7,
   },
   downloadBadge: {
-    position: "absolute", right: 0, top: 8,
-    width: 44, height: 44, borderRadius: 22,
+    position: "absolute",
+    right: 0,
+    top: 8,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: "rgba(225,6,0,0.16)",
-    alignItems: "center", justifyContent: "center",
+    alignItems: "center",
+    justifyContent: "center",
   },
   playerActions: {
-    flexDirection: "row", justifyContent: "space-between",
-    paddingHorizontal: 18, paddingTop: 2, paddingBottom: 8,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    paddingTop: 2,
+    paddingBottom: 8,
   },
-  playerAction: {alignItems: "center", gap: 5, minWidth: 60, paddingVertical: 4},
-  playerActionLabel: {color: "#D8D8D8", fontSize: 13},
-  playerActionAB: {color: "#FFFFFF", fontSize: 17, fontWeight: "700", height: 24},
+  playerAction: {
+    alignItems: "center",
+    gap: 5,
+    minWidth: 60,
+    paddingVertical: 4,
+  },
+  playerActionLabel: { color: "#D8D8D8", fontSize: 13 },
+  playerActionAB: {
+    color: "#FFFFFF",
+    fontSize: 17,
+    fontWeight: "700",
+    height: 24,
+  },
   playerArtist: {
     color: "#B3AFA7",
     fontSize: 13,
