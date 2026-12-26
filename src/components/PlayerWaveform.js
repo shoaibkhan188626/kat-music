@@ -1,5 +1,6 @@
 import React, {useEffect, useRef} from 'react';
-import {Animated, Easing, NativeEventEmitter, NativeModules, PermissionsAndroid, StyleSheet, View} from 'react-native';
+import {Animated, NativeEventEmitter, NativeModules, PermissionsAndroid, StyleSheet, View} from 'react-native';
+import {shouldApplyFft, barScale} from './waveformMath';
 
 const {KatVisualizer} = NativeModules;
 
@@ -13,17 +14,34 @@ const colourOf = i => {
   return GREY;
 };
 
-// Three-colour spectrum between the elapsed and total time. Bars rest at the
-// design's shape and follow the real FFT while music plays.
+// Three-colour spectrum, centred under the dial. D07 root cause: the old
+// code started 31 Animated.timing animations per FFT event (~37/s),
+// saturating native callbacks and hanging JS. Now FFT events are
+// coalesced to ~12.5Hz and applied with setValue only; smoothing is a
+// JS lerp, so zero animation callbacks are registered per event.
 const PlayerWaveform = React.memo(({playing, enabled}) => {
   const values = useRef(HEIGHTS.map(() => new Animated.Value(1))).current;
+  const scalesRef = useRef(HEIGHTS.map(() => 1));
 
   useEffect(() => {
-    const settle = () => values.forEach(v =>
-      Animated.timing(v, {toValue: 1, duration: 320, useNativeDriver: true}).start());
+    const settle = () => {
+      scalesRef.current = HEIGHTS.map(() => 1);
+      values.forEach(v => v.setValue(1));
+    };
     if (!playing || !enabled || !KatVisualizer) { settle(); return undefined; }
     let sub = null;
     let cancelled = false;
+    let lastAppliedAt = null;
+    let pendingBands = null;
+    let flushTimer = null;
+    const apply = bands => {
+      lastAppliedAt = Date.now();
+      values.forEach((v, i) => {
+        const next = barScale(scalesRef.current[i], bands[i] || 0);
+        scalesRef.current[i] = next;
+        v.setValue(next);
+      });
+    };
     (async () => {
       try {
         const granted = await PermissionsAndroid.request(
@@ -32,19 +50,36 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
         if (cancelled || granted !== PermissionsAndroid.RESULTS.GRANTED) { return; }
         const emitter = new NativeEventEmitter(KatVisualizer);
         sub = emitter.addListener('KatFft', e => {
+          if (cancelled) { return; }
           const bands = (e && e.bands) || [];
-          values.forEach((v, i) => {
-            const level = Math.max(0, Math.min(1, bands[i] || 0));
-            Animated.timing(v, {toValue: 0.25 + level * 1.1, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true}).start();
-          });
+          const now = Date.now();
+          if (shouldApplyFft(lastAppliedAt, now)) {
+            apply(bands);
+          } else {
+            // Coalesce: keep only the latest bands, flush once.
+            pendingBands = bands;
+            if (!flushTimer) {
+              flushTimer = setTimeout(() => {
+                flushTimer = null;
+                if (!cancelled && pendingBands) {
+                  const b = pendingBands;
+                  pendingBands = null;
+                  apply(b);
+                }
+              }, 80 - (now - lastAppliedAt));
+            }
+          }
         });
         await KatVisualizer.start();
       } catch (e) { settle(); }
     })();
     return () => {
       cancelled = true;
+      if (flushTimer) { clearTimeout(flushTimer); }
+      pendingBands = null;
       if (sub) { sub.remove(); }
-      KatVisualizer.stop();
+      values.forEach(v => v.stopAnimation());
+      try { KatVisualizer.stop(); } catch (e) {}
     };
   }, [playing, enabled, values]);
 
@@ -58,7 +93,7 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
 });
 
 const styles = StyleSheet.create({
-  row: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 48, marginHorizontal: 18, maxWidth: 214},
+  row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 48, width: 214, alignSelf: 'center'},
   bar: {width: 4},
 });
 

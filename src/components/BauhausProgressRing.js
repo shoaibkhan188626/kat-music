@@ -39,10 +39,6 @@ const BauhausProgressRing = React.memo(({
   accent = '#E2001A',
   tickCount = 60,
   children,
-  ratioOverride,
-  durationFallback,
-  playing,
-  onProgress,
 }) => {
   const center = size / 2;
   const ringR = center - RING_PAD;
@@ -177,10 +173,7 @@ const BauhausProgressRing = React.memo(({
         ringR={ringR}
         center={center}
         accent={accent}
-        ratioOverride={ratioOverride}
-        durationFallback={durationFallback}
-        playing={playing}
-        onProgress={onProgress}
+        ratio={ratio}
       />
     </View>
   );

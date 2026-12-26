@@ -17,6 +17,7 @@ import BauhausProgressRing from "./BauhausProgressRing";
 import LinearSeekBar from "./LinearSeekBar";
 import PlayerWaveform from "./PlayerWaveform";
 import { BauhausArtwork } from "./ArtworkComponents";
+import { ratioFromProgress } from "./progressRingMath";
 
 import {
   DIAL_SIZE,
@@ -168,75 +169,48 @@ const BauhausPlayerDial = React.memo(
     const artSize = DIAL_SIZE - 40;
     return (
       <View style={{ alignSelf: "stretch", alignItems: "center" }}>
-        <RingLeaf
+        <ProgressSection
           accent={accentColor}
           scrubRatio={scrubRatio}
           durationFallback={durationFallback}
           playing={playing}
+          waveform={waveform}
           onProgress={onProgress}
-        >
-          <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
-            <BauhausArtwork uri={artworkUri} size={artSize} />
-          </Pressable>
-        </RingLeaf>
-        <View style={styles.timeRow}>
-          <PlayerWaveform playing={playing} enabled={waveform} />
-        </View>
-        <SeekBarLeaf
-          scrubRatio={scrubRatio}
-          durationFallback={durationFallback}
-          accent={accentColor}
           onSeek={onSeek}
+          artworkUri={artworkUri}
+          artSize={artSize}
+          onArtworkPress={onArtworkPress}
+          onArtworkLongPress={onArtworkLongPress}
         />
       </View>
     );
   },
 );
 
-// Leaf progress consumer for the ring (D06-C4). In c4 mode the native
-// ring consumes progress itself; ratio prop keeps original SVG mode
-// working unchanged for A/B/A comparison.
-const RingLeaf = React.memo(({accent, scrubRatio, durationFallback, playing, onProgress, children}) => {
+// Single shared progress poller (AUR-P0-001): one useProgress(200)
+// feeds ring, waveform row and seek bar from the same ratio, so a
+// backward seek can never flicker between disagreeing pollers.
+const ProgressSection = React.memo(({accent, scrubRatio, durationFallback, playing, waveform, onProgress, onSeek, artworkUri, artSize, onArtworkPress, onArtworkLongPress}) => {
   const progress = useProgress(200);
   const dur = progress.duration || durationFallback || 0;
-  const ratio =
-    scrubRatio !== null && scrubRatio !== undefined
-      ? scrubRatio
-      : dur
-      ? Math.min(1, progress.position / dur)
-      : 0;
+  const ratio = ratioFromProgress(progress.position, dur, scrubRatio);
+  useEffect(() => {
+    if (onProgress) {
+      onProgress(progress.position, dur);
+    }
+  }, [progress.position, dur, onProgress]);
   return (
-    <BauhausProgressRing
-      size={DIAL_SIZE}
-      ratio={ratio}
-      accent={accent}
-      ratioOverride={scrubRatio}
-      durationFallback={durationFallback}
-      playing={playing}
-      onProgress={onProgress}
-    >
-      {children}
-    </BauhausProgressRing>
-  );
-});
-
-// Leaf progress consumer for the linear seek bar (D06-C4).
-const SeekBarLeaf = React.memo(({scrubRatio, durationFallback, accent, onSeek}) => {
-  const progress = useProgress(200);
-  const dur = progress.duration || durationFallback || 0;
-  const ratio =
-    scrubRatio !== null && scrubRatio !== undefined
-      ? scrubRatio
-      : dur
-      ? Math.min(1, progress.position / dur)
-      : 0;
-  return (
-    <LinearSeekBar
-      ratio={ratio}
-      duration={dur}
-      accent={accent}
-      onSeek={onSeek}
-    />
+    <>
+      <BauhausProgressRing size={DIAL_SIZE} ratio={ratio} accent={accent}>
+        <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
+          <BauhausArtwork uri={artworkUri} size={artSize} />
+        </Pressable>
+      </BauhausProgressRing>
+      <View style={styles.timeRow}>
+        <PlayerWaveform playing={playing} enabled={waveform} />
+      </View>
+      <LinearSeekBar ratio={ratio} duration={dur} accent={accent} onSeek={onSeek} />
+    </>
   );
 });
 
@@ -244,7 +218,7 @@ const styles = StyleSheet.create({
   timeRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
     alignSelf: "stretch",
     marginTop: 20,
     paddingHorizontal: 12,
