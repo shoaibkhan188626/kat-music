@@ -70,6 +70,7 @@ import { fmt, fmtSize, fmtDur, extOf, isLossless, formatBadge, qualityTier } fro
 import { CORAL, GOLD_SOFT, DESTRUCTIVE, VERSION, PLAYER_SHADE, BAUHAUS_RED, PLAYER_H, PLAYER_W, DIAL_SIZE, THEMES } from "./src/theme/tokens";
 
 import { setupPlayer } from "./src/services/playerSetup";
+import {initialOnline, onlineQueueReducer, validOnline} from "./src/features/online/onlineQueue";
 import OnlineSearchSection from "./src/components/OnlineSearchSection";
 
 import {
@@ -91,6 +92,9 @@ import {recordPlay, validateHistory} from "./src/features/history/playHistory";
 import HistorySection from "./src/components/HistorySection";
 import {sleepFadeVolume} from "./src/features/playback/sleepFade";
 import CarMode from "./src/components/CarMode";
+import OfflineAudioSheet from "./src/components/OfflineAudioSheet";
+import DownloadQualitySheet from "./src/components/DownloadQualitySheet";
+import {offlineTrack, addOfflineTrack} from "./src/features/downloads/offlineAudio";
 import OfficialOnlinePlayer from "./src/components/OfficialOnlinePlayer";
 import {radioContinuation} from "./src/features/playback/smartQueue";
 import {encodeQueueCode, decodeQueueCode} from "./src/features/playback/listenTogether";
@@ -222,8 +226,8 @@ export default function App() {
   const [counts, setCounts] = useState({});
   const [recent, setRecent] = useState([]);
   const [playHistory, setPlayHistory] = useState([]);
-  const [onlineTrack, setOnlineTrack] = useState(null);
-  const [onlineQueue, setOnlineQueue] = useState([]);
+  const [online, dispatchOnline] = React.useReducer(onlineQueueReducer, initialOnline);
+  const [searchOnline, setSearchOnline] = useState(false);
   const [carMode, setCarMode] = useState(false);
   const [otaState, setOtaState] = useState(null); // {manifest, downloading}
   const playHistoryRef = useRef([]);
@@ -742,6 +746,9 @@ export default function App() {
   useEffect(() => {
     return () => lyricsRequestRef.current.cancel();
   }, []);
+  const [offlineOpen, setOfflineOpen] = useState(false);
+  const [copyTrack, setCopyTrack] = useState(null);
+  useEffect(() => { if (!playerOpen) setCopyTrack(null); }, [playerOpen]);
   const [showSettings, setShowSettings] = useState(false);
   const settingsScrollRef = useRef(null);
   const studioYRef = useRef(0);
@@ -1855,8 +1862,7 @@ export default function App() {
       ),
     );
 
-  // Official online playback: handoff to YouTube Music, queue + history
-  // stay in Kat Music. No extraction, no fake native playback.
+  // Only a confirmed embedded PLAYING event counts as a play.
   const recordOnlinePlay = useCallback((track) => {
     const next = recordPlay(playHistoryRef.current, track);
     playHistoryRef.current = next;
@@ -1864,21 +1870,20 @@ export default function App() {
     AsyncStorage.setItem("aurelia.playHistory.v1", JSON.stringify(next)).catch(() => {});
   }, []);
   const openOnlineTrack = useCallback((track) => {
-    setOnlineTrack(track);
-    recordOnlinePlay(track);
-  }, [recordOnlinePlay]);
+    if (!validOnline(track)) return toast("Invalid YouTube link");
+    dispatchOnline({type: "open", track});
+  }, []);
   const queueOnlineTrack = useCallback((track) => {
-    setOnlineQueue((q) => [...q, track]);
+    if (!validOnline(track)) return toast("Invalid YouTube link");
+    dispatchOnline({type: "append", tracks: [track]});
     toast("Added to online queue");
   }, []);
-  const stepOnline = useCallback((dir) => {
-    setOnlineQueue((q) => {
-      if (!q.length) { toast("Online queue is empty"); return q; }
-      const [head, ...rest] = dir > 0 ? q : [q[q.length - 1], ...q.slice(0, -1)];
-      setTimeout(() => openOnlineTrack(head), 0);
-      return rest;
-    });
-  }, [openOnlineTrack]);
+  const pauseForOnline = useCallback((isCurrent) =>
+    runPlaybackOperation("pause", async () => {
+      if (isCurrent() && await TrackPlayer.getPlayWhenReady() && isCurrent()) {
+        await TrackPlayer.pause();
+      }
+    }), []);
 
   // Smart queue / radio: append related local tracks, never repeats.
   const appendSmartRadio = useCallback(async (seed) => {
@@ -1918,8 +1923,8 @@ export default function App() {
             id: e.id, providerId: String(e.id).slice(8), source: "ytmusic",
             title: e.title, artist: e.artist, album: "", duration: 0, artwork: null,
             watchUrl: `https://music.youtube.com/watch?v=${String(e.id).slice(8)}`,
-          }));
-        if (online.length) setOnlineQueue((q) => [...q, ...online]);
+          })).filter(validOnline);
+        if (online.length) dispatchOnline({type: "append", tracks: online});
         if (local.length) playList(local, 0);
         toast(`Queue imported: ${local.length} local, ${online.length} online`);
       },
@@ -2161,6 +2166,18 @@ export default function App() {
       cancelled = true;
     };
   }, [storageReady]);
+
+  const saveOffline = (item) => {
+    if (!storageReadyRef.current) throw new Error("Library is still loading.");
+    const existing = stateRef.current.imported.some(row => row.id === item.id);
+    setImported(rows => addOfflineTrack(rows, item));
+    toast(existing ? "Already in your library" : "Saved to your library");
+  };
+
+  const exportOffline = async (track) => {
+    await NativeModules.AureliaOffline.exportFile(track.path, track.title || "Audio");
+    toast("Exported to Downloads/Aurelia");
+  };
 
   const importFiles = async () => {
     if (!storageReadyRef.current) {
@@ -4161,13 +4178,23 @@ export default function App() {
                   {displayTrack.title}
                 </Text>
                 <Pressable
-                  onPress={() => toast("Saved on this device")}
+                  onPress={() => setCopyTrack(displayTrack)}
                   accessibilityRole="button"
-                  accessibilityLabel="Downloaded on this device"
+                  accessibilityLabel="Offline audio options"
                   style={styles.downloadBadge}
                 >
-                  <Icon name="download" size={22} color="#E10600" />
+                  <Icon name="download" size={22} color={playerAccent} />
                 </Pressable>
+                {copyTrack && playerOpen && (
+                  <DownloadQualitySheet track={copyTrack} accent={t.primary} foreground={t.onPrimary}
+                    preferred={settings.downloadQuality}
+                    onPreference={downloadQuality => setSettings(prev => ({...prev, downloadQuality}))}
+                    close={() => setCopyTrack(null)}
+                    localCopy={String(copyTrack.id).startsWith("offline-")}
+                    offers={String(copyTrack.id).startsWith("offline-")
+                      ? {original:{bytes:copyTrack.size}} : null}
+                    onDownload={exportOffline} />
+                )}
               </View>
               <View style={styles.artistRow}>
                 <Text numberOfLines={1} style={styles.playerArtist}>
@@ -4941,7 +4968,22 @@ export default function App() {
   );
 
   const renderSearch = () => {
-    if (!searchResults) {
+    const tabs = (
+      <View style={{flexDirection: "row", marginVertical: 8}}>
+        {["On device", "YouTube Music"].map((label, index) => {
+          const selected = searchOnline === (index === 1);
+          return (
+            <Pressable key={label} accessibilityRole="tab" accessibilityState={{selected}}
+              onPress={() => setSearchOnline(index === 1)}
+              style={{flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center",
+                borderBottomWidth: 2, borderColor: selected ? t.primary : "transparent"}}>
+              <Text style={{color: selected ? t.primary : t.dim, fontWeight: "700"}}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+    if (searchOnline || !searchResults) {
       return (
         <ScrollView
           ref={listRef}
@@ -4950,10 +4992,16 @@ export default function App() {
           contentContainerStyle={styles.listPad}
         >
           {pageHeader}
-          <Empty
-            title="Search your collection"
-            sub="Songs, albums and artists — all offline."
-          />
+          {tabs}
+          {searchOnline ? (
+            <OnlineSearchSection query={query} theme={t}
+              onPressTrack={openOnlineTrack} onQueueTrack={queueOnlineTrack}
+              next={online.upcoming[0]} count={online.upcoming.length}
+              onStart={() => dispatchOnline({type: "next"})}
+              revision={online.revision} />
+          ) : (
+            <Empty title="Search your collection" sub="Songs, albums and artists — all offline." />
+          )}
         </ScrollView>
       );
     }
@@ -4965,6 +5013,7 @@ export default function App() {
         contentContainerStyle={styles.listPad}
       >
         {pageHeader}
+        {tabs}
         {!!searchResults.albums.length && (
           <Text style={[styles.section, { color: t.dim }]}>ALBUMS</Text>
         )}
@@ -5034,12 +5083,6 @@ export default function App() {
             onAction={() => setQuery("")}
           />
         )}
-        <OnlineSearchSection
-          query={query}
-          theme={t}
-          onPressTrack={openOnlineTrack}
-          onQueueTrack={queueOnlineTrack}
-        />
       </ScrollView>
     );
   };
@@ -5048,7 +5091,7 @@ export default function App() {
   // so the whole page scrolls — not just the track rows.
   const pageHeader = group ? null : (
     <View style={{ marginHorizontal: -14 }}>
-      <Text style={[styles.kicker, { color: t.primary }]}>LOCAL LIBRARY</Text>
+      <Text style={[styles.kicker, { color: t.primary }]}>{tab === "Search" && searchOnline ? "YOUTUBE MUSIC" : "LOCAL LIBRARY"}</Text>
       <Text style={[styles.masthead, { color: t.text }]}>
         {tab === "Library"
           ? "Library"
@@ -5056,7 +5099,7 @@ export default function App() {
           ? "Playlists"
           : "Aurelia"}
       </Text>
-      <Text style={[styles.mastSub, { color: t.dim }]}>
+      {!(tab === "Search" && searchOnline) && <Text style={[styles.mastSub, { color: t.dim }]}>
         {allTracks.length} TRACKS •{" "}
         {fmtDur(
           allTracks.reduce((a, x) => a + (x.duration || 0), 0),
@@ -5065,7 +5108,7 @@ export default function App() {
         {fmtSize(
           allTracks.reduce((a, x) => a + (x.size || 0), 0),
         ).toUpperCase()}
-      </Text>
+      </Text>}
       {tab !== "Search" && !group && allTracks.length > 0 && (
         <View style={styles.shuffleRow}>
           <Pressable
@@ -5093,7 +5136,7 @@ export default function App() {
             value={query}
             onChangeText={setQuery}
             autoFocus={tab === "Search"}
-            placeholder="Search songs, albums, artists"
+            placeholder={tab === "Search" && searchOnline ? "Search YouTube Music" : "Search songs, albums, artists"}
             placeholderTextColor={t.dim}
             style={[styles.searchInput, { color: t.text }]}
             returnKeyType="search"
@@ -5324,7 +5367,12 @@ export default function App() {
           >
             <Icon name="search" size={24} color={t.text} />
           </Pressable>
-          <Pressable onPress={importFiles} style={styles.iconBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add audio" onPress={() =>
+            Alert.alert("Add audio", "Choose a source", [
+              {text: "Cancel", style: "cancel"},
+              {text: "Import files", onPress: importFiles},
+              {text: "Download from link", onPress: () => setOfflineOpen(true)},
+            ])} style={styles.iconBtn}>
             <Icon name="plus" size={26} color={t.text} />
           </Pressable>
           <Pressable
@@ -5348,7 +5396,7 @@ export default function App() {
               </Text>
             </View>
           </View>
-        ) : denied ? (
+        ) : denied && tab !== "Search" && !imported.length ? (
           <ScrollView contentContainerStyle={styles.listPad}>
             {pageHeader}
             <Empty
@@ -5724,12 +5772,22 @@ export default function App() {
         </Pressable>
       </Modal>
 
+      {offlineOpen && <OfflineAudioSheet onClose={() => setOfflineOpen(false)}
+        onSave={saveOffline} accent={t.primary} foreground={t.onPrimary}
+        preferred={settings.downloadQuality}
+        onPreference={downloadQuality => setSettings(prev => ({...prev, downloadQuality}))} />}
       <OfficialOnlinePlayer
-        track={onlineTrack}
-        queue={onlineQueue}
-        onClose={() => setOnlineTrack(null)}
-        onNext={() => stepOnline(1)}
-        onPrev={() => stepOnline(-1)}
+        accent={t.primary} foreground={t.onPrimary}
+        key={online.revision}
+        track={online.track}
+        queue={online.upcoming}
+        hasPrevious={online.previous.length > 0}
+        beforeOpen={pauseForOnline}
+        localPlaying={playing}
+        onPlayed={recordOnlinePlay}
+        onClose={() => dispatchOnline({type: "close"})}
+        onNext={() => dispatchOnline({type: "next"})}
+        onPrev={() => dispatchOnline({type: "prev"})}
         onQueue={queueOnlineTrack}
       />
       <Modal visible={carMode} animationType="fade" onRequestClose={() => setCarMode(false)}>

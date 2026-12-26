@@ -1,11 +1,5 @@
-// Online (YouTube Music) results inside Search (AUR-P3-001).
-//
-// Bauhaus rows matching the local list: square artwork, title,
-// artist • duration, red ONLINE marker. Metadata only for now —
-// tapping a row explains playback is not wired yet instead of
-// pretending to play. Debounced, abortable, and every failure lands
-// in a calm inline state so offline search is never disturbed.
-
+// The shared request cache owns its timeout. Each query has its own UI lifetime.
+import {loadSaved} from "../features/online/savedSongs";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -22,45 +16,51 @@ import { BAUHAUS_RED } from "../theme/tokens";
 
 const DEBOUNCE_MS = 180;
 
-export default function OnlineSearchSection({ query, theme: t, onPressTrack, onQueueTrack }) {
+export default function OnlineSearchSection(props) {
+  const {theme: t, query, next, count, onStart} = props;
+  const q = String(query || "").trim();
+  return (
+    <View>
+      {next && (
+        <Pressable accessibilityRole="button" onPress={onStart}
+          style={[styles.row, {backgroundColor: t.card}]}>
+          <Text numberOfLines={1} style={[styles.rowTitle, {color: t.primary}]}>
+            Up next ({count}) · {next.title}
+          </Text>
+        </Pressable>
+      )}
+      <Results {...props} query={q} key={q.length < 2 ? "saved:" + props.revision : "query:" + q} />
+    </View>
+  );
+}
+
+function Results({query, theme: t, onPressTrack, onQueueTrack}) {
   const [state, setState] = useState({ status: "idle", tracks: [], continuation: null, elapsedMs: null, cached: false });
   const [loadingMore, setLoadingMore] = useState(false);
-  const abortRef = useRef(null);
-
+  const active = useRef(false);
+  const loading = useRef(false);
+  const saved = query.length < 2;
   useEffect(() => {
-    const q = String(query || "").trim();
-    if (q.length < 2) {
-      setState({ status: "idle", tracks: [], continuation: null });
-      return undefined;
+    active.current = true;
+    let live = true;
+    let timer;
+    const ready = (page) => {
+      if (live) setState({status: "ready", ...page});
+    };
+    const failed = () => {
+      if (live) setState({status: "error", tracks: [], message: saved
+        ? "Could not load bookmarks." : "Could not reach YouTube Music. Local songs are still available."});
+    };
+    setState({status: "loading", tracks: []});
+    if (saved) {
+      loadSaved().then(tracks => ready({tracks, elapsedMs: null})).catch(failed);
+    } else {
+      const hit = peekSearchCache(query);
+      if (hit) ready({...hit, elapsedMs: 0, cached: true});
+      else timer = setTimeout(() => searchYtMusicPage(query).then(ready).catch(failed), DEBOUNCE_MS);
     }
-    const cached = peekSearchCache(q);
-    if (cached) {
-      setState({ status: "ready", tracks: cached.tracks, continuation: cached.continuation, elapsedMs: 0, cached: true });
-      return undefined;
-    }
-    setState((s) => ({ ...s, status: "loading" }));
-    const timer = setTimeout(() => {
-      if (abortRef.current) abortRef.current.abort();
-      const controller =
-        typeof AbortController !== "undefined" ? new AbortController() : null;
-      abortRef.current = controller;
-      searchYtMusicPage(q, { signal: controller?.signal })
-        .then((page) => setState({ status: "ready", tracks: page.tracks, continuation: page.continuation, elapsedMs: page.elapsedMs, cached: page.cached }))
-        .catch((e) => {
-          if (e && e.name === "AbortError") return;
-          setState({
-            status: "error",
-            tracks: [],
-            continuation: null,
-            message:
-              e?.kind === "blocked"
-                ? "YouTube Music is blocking this network right now."
-                : "Could not reach YouTube Music.",
-          });
-        });
-    }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [query]);
+    return () => { active.current = false; live = false; clearTimeout(timer); };
+  }, [query, saved]);
 
   if (state.status === "idle") return null;
 
@@ -68,7 +68,7 @@ export default function OnlineSearchSection({ query, theme: t, onPressTrack, onQ
     <View>
       <View style={styles.header}>
         <View style={[styles.marker, { backgroundColor: BAUHAUS_RED }]} />
-        <Text style={[styles.section, { color: t.dim }]}>YOUTUBE MUSIC</Text>
+        <Text style={[styles.section, { color: t.dim }]}>{saved ? "SAVED LINKS" : "YOUTUBE MUSIC"}</Text>
         {state.status === "ready" && state.elapsedMs !== null && (
           <Text style={[styles.note, { color: t.dim }]}>
             {state.cached ? "instant · cached" : `${state.elapsedMs}ms`}
@@ -84,7 +84,7 @@ export default function OnlineSearchSection({ query, theme: t, onPressTrack, onQ
       )}
       {state.status === "ready" && state.tracks.length === 0 && (
         <Text style={[styles.note, { color: t.dim }]}>
-          No online matches for this search.
+          {saved ? "Search for a song, then tap Save link. Long-press a result to queue it." : "No online matches for this search."}
         </Text>
       )}
 
@@ -130,15 +130,19 @@ export default function OnlineSearchSection({ query, theme: t, onPressTrack, onQ
           accessibilityRole="button"
           accessibilityLabel="Load more online results"
           onPress={async () => {
+            if (loading.current) return;
+            loading.current = true;
             setLoadingMore(true);
             try {
               const page = await searchYtMusicPage(query, { continuation: state.continuation });
+              if (!active.current) return;
               setState((s) => {
                 const seen = new Set(s.tracks.map((x) => x.id));
                 return { ...s, tracks: [...s.tracks, ...page.tracks.filter((x) => !seen.has(x.id))], continuation: page.continuation };
               });
             } catch (e) { /* keep current results */ }
-            setLoadingMore(false);
+            loading.current = false;
+            if (active.current) setLoadingMore(false);
           }}
           style={[styles.row, { backgroundColor: t.card, justifyContent: "center" }]}
         >
