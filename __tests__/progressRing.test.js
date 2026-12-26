@@ -49,7 +49,7 @@ describe('waveform FFT coalescing', () => {
 });
 
 describe('oscilloscope line waveform', () => {
-  const {lineOffset, peakIndex} = require('../src/components/waveformMath');
+  const {lineOffset, peakIndex, segmentScale, smoothPoints} = require('../src/components/waveformMath');
   test('silence rests on centre line, full level rises', () => {
     expect(lineOffset(0, 0)).toBe(0);
     expect(lineOffset(0, 1)).toBeCloseTo(-9.9);
@@ -60,5 +60,48 @@ describe('oscilloscope line waveform', () => {
   test('peak dot sits on highest point', () => {
     expect(peakIndex([0, -5, -12, -3])).toBe(2);
     expect(peakIndex([0, 0, 0])).toBe(0);
+  });
+  test('segment scale spans endpoints plus overlap at any slope', () => {
+    const step = 248 / 120;
+    for (const dy of [0, 1, -3, 8, -15]) {
+      const len = segmentScale(dy, step) * step;
+      expect(len).toBeCloseTo(Math.hypot(step, dy) + 2.5);
+      // horizontal projection must cover the full step: no gap
+      const theta = Math.atan2(dy, step);
+      expect(len * Math.cos(theta)).toBeGreaterThan(step);
+    }
+  });
+  test('smooth points pass through bands and stay finite', () => {
+    const offsets = Array.from({length: 31}, (_, i) => -Math.abs(Math.sin(i)) * 10);
+    const pts = smoothPoints(offsets, 121);
+    expect(pts).toHaveLength(121);
+    expect(pts[0]).toBeCloseTo(offsets[0]);
+    expect(pts[120]).toBeCloseTo(offsets[30]);
+    expect(pts.every(Number.isFinite)).toBe(true);
+    const flat = smoothPoints(Array(31).fill(0), 121);
+    expect(flat.every(v => v === 0)).toBe(true);
+  });
+});
+
+describe('shuffle exact-once + clock hands', () => {
+  test('shuffleArr is a permutation: every track exactly once', () => {
+    const {shuffleArr} = require('../src/features/playback/queueUtils');
+    const input = Array.from({length: 437}, (_, i) => i);
+    for (let run = 0; run < 20; run++) {
+      const out = shuffleArr(input);
+      expect(out).toHaveLength(437);
+      expect(new Set(out).size).toBe(437);
+      expect([...out].sort((a, b) => a - b)).toEqual(input);
+    }
+    expect(input[0]).toBe(0); // input untouched
+  });
+  test('handAngles matches system time', () => {
+    const {handAngles} = require('../src/components/clockMath');
+    const a = handAngles(new Date(2026, 11, 26, 13, 30, 30, 0));
+    expect(a.second).toBe(180);
+    expect(a.minute).toBe(183);
+    expect(a.hour).toBeCloseTo(45.25);
+    const midnight = handAngles(new Date(2026, 11, 26, 0, 0, 0, 0));
+    expect(midnight).toEqual({hour: 0, minute: 0, second: 0});
   });
 });

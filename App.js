@@ -518,12 +518,16 @@ export default function App() {
     playerDragX.setValue(0);
     playerDragY.setValue(PLAYER_H);
     setPlayerOpen(true);
-    Animated.timing(playerDragY, {
-      toValue: 0,
-      duration: 320,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
+    // Start after the Modal mounts; starting before mount left the
+    // sheet translated off-screen and the tap appeared to do nothing.
+    requestAnimationFrame(() => {
+      Animated.timing(playerDragY, {
+        toValue: 0,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    });
   }, [playerDragX, playerDragY]);
   const dragYRef = useRef(0);
 
@@ -3310,127 +3314,112 @@ export default function App() {
     );
   };
 
-  const playerPan = useRef(
-    PanResponder.create({
-      // Capture phase so a swipe works anywhere on the player — album art,
-      // empty space, over buttons — not only on the artwork. Touches that
-      // start on the Bauhaus seek ring's annulus are excluded so ring
-      // scrubbing belongs to the ring, not to swipe-to-skip/close.
-      onMoveShouldSetPanResponder: (e, g) => {
-        if (Math.abs(g.dx) <= 12 && Math.abs(g.dy) <= 12) {
-          return false;
-        }
-
-        return true;
-      },
-      onPanResponderGrant: () => {
-        playerAxisRef.current = null;
-      },
-      onPanResponderMove: (e, g) => {
-        // Axis lock: once the gesture is clearly vertical or horizontal it
-        // stays that way — no flipping between sheet-drag and song-slide
-        // mid-gesture (the slide-down glitch).
-        if (!playerAxisRef.current) {
-          if (Math.abs(g.dy) > 12 && Math.abs(g.dy) >= Math.abs(g.dx)) {
-            playerAxisRef.current = "y";
-          } else if (Math.abs(g.dx) > 12) {
-            playerAxisRef.current = "x";
-          } else {
-            return;
-          }
-        }
-        if (playerAxisRef.current === "y") {
-          // Subtract the activation threshold so the sheet does not jump
-          // 12px the moment the gesture is recognised.
-          const y = Math.max(0, g.dy - 12);
-          dragYRef.current = y;
-          playerDragY.setValue(y);
-          playerDragX.setValue(0);
+  // Manual touch tracking (not PanResponder): a PanResponder on the
+  // container claimed every touch and killed child buttons/taps, while
+  // bubble-phase pan never fired because children claimed first.
+  // onTouch* handlers observe without claiming the responder, so taps,
+  // buttons and seek scrubbing keep working and swipes still register.
+  const playerTouchRef = useRef(null);
+  const playerTouchHandlers = {
+    onTouchStart: (e) => {
+      const t = e.nativeEvent;
+      playerTouchRef.current = {x: t.pageX, y: t.pageY, axis: null};
+      playerAxisRef.current = null;
+    },
+    onTouchMove: (e) => {
+      const start = playerTouchRef.current;
+      if (!start) { return; }
+      const dx = e.nativeEvent.pageX - start.x;
+      const dy = e.nativeEvent.pageY - start.y;
+      if (!start.axis) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) {
+          start.axis = "y";
+        } else if (Math.abs(dx) > 12) {
+          start.axis = "x";
         } else {
-          const x = Math.sign(g.dx) * Math.max(0, Math.abs(g.dx) - 12);
-          playerDragX.setValue(Math.max(-90, Math.min(90, x * 0.55)));
-          dragYRef.current = 0;
-          playerDragY.setValue(0);
-        }
-      },
-      onPanResponderRelease: (e, g) => {
-        const axis = playerAxisRef.current;
-        playerAxisRef.current = null;
-        if (
-          axis === "y" &&
-          (g.dy < -80 || (g.dy < -24 && g.vy < -0.65))
-        ) {
-          dragYRef.current = 0;
-          playerDragY.setValue(0);
-          playerDragX.setValue(0);
-          setPlayerQueueOpen(true);
           return;
         }
-
-        if (axis === "y" && (g.dy > 110 || g.vy > 0.8)) {
-          closePlayer();
-          return;
-        }
-        if (axis === "x") {
-          if (g.dx < -60) {
-            skipNext();
-          } else if (g.dx > 60) {
-            skipPrevious();
-          }
-        }
+        playerAxisRef.current = start.axis;
+      }
+      if (start.axis === "y") {
+        const y = Math.max(0, dy - 12);
+        dragYRef.current = y;
+        playerDragY.setValue(y);
+        playerDragX.setValue(0);
+      } else {
+        const x = Math.sign(dx) * Math.max(0, Math.abs(dx) - 12);
+        playerDragX.setValue(Math.max(-90, Math.min(90, x * 0.55)));
         dragYRef.current = 0;
-        Animated.timing(playerDragY, {
-          toValue: 0,
-          duration: 180,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start();
-        Animated.spring(playerDragX, {
-          toValue: 0,
-          useNativeDriver: true,
-          bounciness: 2,
-          speed: 16,
-        }).start();
-      },
-      onPanResponderTerminate: () => {
-        playerAxisRef.current = null;
+        playerDragY.setValue(0);
+      }
+    },
+    onTouchEnd: (e) => {
+      const start = playerTouchRef.current;
+      playerTouchRef.current = null;
+      if (!start) { return; }
+      const dx = e.nativeEvent.pageX - start.x;
+      const dy = e.nativeEvent.pageY - start.y;
+      const axis = start.axis;
+      playerAxisRef.current = null;
+      // Seek-bar scrub starts in its band; never treat it as swipe.
+      const seekBand = start.y > PLAYER_H * 0.55 && start.y < PLAYER_H * 0.64;
+      if (!seekBand && axis === "y" && dy < -80) {
         dragYRef.current = 0;
-        Animated.timing(playerDragY, {
-          toValue: 0,
-          duration: 180,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start();
-        Animated.spring(playerDragX, {
-          toValue: 0,
-          useNativeDriver: true,
-          bounciness: 2,
-          speed: 16,
-        }).start();
-      },
-    }),
-  ).current;
+        playerDragY.setValue(0);
+        playerDragX.setValue(0);
+        setPlayerQueueOpen(true);
+        return;
+      }
+      if (!seekBand && axis === "y" && dy > 110) {
+        closePlayer();
+        return;
+      }
+      if (!seekBand && axis === "x") {
+        if (dx < -60) { skipNext(); }
+        else if (dx > 60) { skipPrevious(); }
+      }
+      dragYRef.current = 0;
+      Animated.timing(playerDragY, {
+        toValue: 0, duration: 180,
+        easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      }).start();
+      Animated.spring(playerDragX, {
+        toValue: 0, useNativeDriver: true, bounciness: 2, speed: 16,
+      }).start();
+    },
+    onTouchCancel: () => { playerTouchRef.current = null; },
+  };
 
-  const miniPan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (e, g) => Math.abs(g.dx) > 24 || g.dy < -24,
-      onPanResponderRelease: (e, g) => {
-        if (g.dy < -50) {
-          openPlayer();
-        } else if (g.dx < -60) {
-          skipNext();
-        } else if (g.dx > 60) {
-          skipPrevious();
-        }
-      },
-    }),
-  ).current;
+  const miniTouchRef = useRef(null);
+  const miniTouchHandlers = {
+    onTouchStart: (e) => {
+      miniTouchRef.current = {x: e.nativeEvent.pageX, y: e.nativeEvent.pageY};
+    },
+    onTouchEnd: (e) => {
+      const start = miniTouchRef.current;
+      miniTouchRef.current = null;
+      if (!start) { return; }
+      const dx = e.nativeEvent.pageX - start.x;
+      const dy = e.nativeEvent.pageY - start.y;
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && start.x < PLAYER_W * 0.62) {
+        openPlayer(); // tap on artwork/title (Pressable onPress unreliable here)
+      } else if (dy < -50 && Math.abs(dy) > Math.abs(dx)) {
+        openPlayer();
+      } else if (dx < -60) {
+        skipNext();
+      } else if (dx > 60) {
+        skipPrevious();
+      }
+      // Tap: child Pressable opens the player; buttons keep working.
+    },
+    onTouchCancel: () => { miniTouchRef.current = null; },
+  };
 
   const lastTap = useRef(0);
   const artworkTap = () => {
     const now = Date.now();
     if (now - lastTap.current < 300 && current) {
-      toggleFav(current.id);
+      toggleFav(current.id); // toast + haptic inside
     }
     lastTap.current = now;
   };
@@ -3581,7 +3570,7 @@ export default function App() {
                 transform: [{ translateY: playerDragY }],
               },
             ]}
-            {...playerPan.panHandlers}
+            {...playerTouchHandlers}
           >
             <View style={styles.playerTop}>
               <GlassButton
@@ -3687,6 +3676,107 @@ export default function App() {
               style={styles.playerNav}
             />
           </Animated.View>
+          {playerQueueOpen && (
+            <View style={styles.queueSheet}>
+              <View style={styles.queueHead}>
+                <Text style={styles.queueTitle}>Queue</Text>
+                <Pressable
+                  onPress={() => runPlaybackOperation("queueEdit", async () => {
+                    const idx = await TrackPlayer.getActiveTrackIndex();
+                    const q = await TrackPlayer.getQueue();
+                    const upcoming = q.map((_, i) => i).filter(i => i > idx);
+                    if (upcoming.length) {
+                      await TrackPlayer.remove(upcoming);
+                      await refreshQueue();
+                      toast("Up next cleared");
+                    }
+                  }).catch(() => toast("Queue operation failed"))}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear up next"
+                >
+                  <Text style={{color: DESTRUCTIVE, fontWeight: "700"}}>Clear up next</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setPlayerQueueOpen(false)}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close queue"
+                >
+                  <LineIcon name="close" size={24} />
+                </Pressable>
+              </View>
+              <FlatList
+                data={queue}
+                keyExtractor={(item, index) => String(item.id ?? index)}
+                initialScrollIndex={Math.max(
+                  0,
+                  queue.findIndex((q) => String(q.id) === String(current.id)),
+                )}
+                getItemLayout={(_, index) => ({
+                  length: 56,
+                  offset: 56 * index,
+                  index,
+                })}
+                renderItem={({ item, index }) => {
+                  const active = String(item.id) === String(current.id);
+                  return (
+                    <Pressable
+                      style={styles.queueRow}
+                      onPress={() =>
+                        runPlaybackOperation("skip", async () => {
+                          await TrackPlayer.skip(index);
+                          if (playing) {
+                            await TrackPlayer.play().catch(() => {});
+                          }
+                        })
+                      }
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.queueRowTitle,
+                          active && styles.queueRowActive,
+                        ]}
+                      >
+                        {item.title}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.queueRowArtist}>
+                        {item.artist || ""}
+                      </Text>
+                      {!active && (
+                        <View style={styles.queueRowActions}>
+                          <Pressable hitSlop={8} accessibilityLabel="Move up" onPress={() => runPlaybackOperation("queueEdit", async () => {
+                            const r = await resolveQueueIndex(item.id);
+                            if (r.index > 0) { await TrackPlayer.move(r.index, r.index - 1); await refreshQueue(); }
+                          }).catch(() => toast("Queue operation failed"))}>
+                            <Text style={styles.queueAction}>↑</Text>
+                          </Pressable>
+                          <Pressable hitSlop={8} accessibilityLabel="Move down" onPress={() => runPlaybackOperation("queueEdit", async () => {
+                            const r = await resolveQueueIndex(item.id);
+                            if (r.index < r.queue.length - 1) { await TrackPlayer.move(r.index, r.index + 1); await refreshQueue(); }
+                          }).catch(() => toast("Queue operation failed"))}>
+                            <Text style={styles.queueAction}>↓</Text>
+                          </Pressable>
+                          <Pressable hitSlop={8} accessibilityLabel="Remove from queue" onPress={() => runPlaybackOperation("queueEdit", async () => {
+                            const r = await resolveQueueIndex(item.id);
+                            const removed = r.queue[r.index];
+                            await TrackPlayer.remove(r.index);
+                            await refreshQueue();
+                            const entry = {track: removed, index: r.index, expiresAt: Date.now() + 5000};
+                            setUndo(entry);
+                            setTimeout(() => { if (undoRef.current === entry) { setUndo(null); } }, 5000);
+                          }).catch(() => toast("Queue operation failed"))}>
+                            <Text style={[styles.queueAction, {color: DESTRUCTIVE}]}>✕</Text>
+                          </Pressable>
+                        </View>
+                      )}
+                    </Pressable>
+                  );
+                }}
+              />
+            </View>
+          )}
         </View>
       </Modal>
     );
@@ -3710,7 +3800,7 @@ export default function App() {
             elevation: 6,
           },
         ]}
-        {...miniPan.panHandlers}
+        {...miniTouchHandlers}
       >
 
         <MiniProgress
@@ -3985,6 +4075,51 @@ export default function App() {
           >
             <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
               Audio output devices
+            </Text>
+            <Icon name="volume" size={22} color={t.dim} />
+          </Pressable>
+          {["speaker", "bluetooth", "auto"].map((route) => (
+            <Pressable
+              key={route}
+              style={[styles.settingRow, { borderColor: t.line }]}
+              onPress={async () => {
+                try {
+                  await KatExtras.setOutputRoute(route);
+                  toast(route === "auto" ? "Audio output: auto" : `Audio output: ${route}`);
+                } catch (e) {
+                  toast(`No ${route} device available`);
+                }
+              }}
+            >
+              <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+                {route === "auto" ? "Output: auto (system)" : `Output: ${route}`}
+              </Text>
+              <Icon name="volume" size={22} color={t.dim} />
+            </Pressable>
+          ))}
+          <Pressable
+            style={[styles.settingRow, { borderColor: t.line }]}
+            onPress={() => runPlaybackOperation("recover", async () => {
+              const q = await TrackPlayer.getQueue().catch(() => []);
+              const idx = await TrackPlayer.getActiveTrackIndex().catch(() => null);
+              const prog = await TrackPlayer.getProgress().catch(() => ({position: 0}));
+              const st = await TrackPlayer.getPlaybackState().catch(() => null);
+              if (!q.length || idx === null || idx === undefined) {
+                toast("Nothing to recover");
+                return;
+              }
+              const wasPlaying = st && (st.state === State.Playing || st.state === State.Buffering);
+              await TrackPlayer.reset();
+              await TrackPlayer.add(q);
+              await TrackPlayer.skip(idx);
+              if (prog.position > 1) { await TrackPlayer.seekTo(prog.position); }
+              if (wasPlaying) { await TrackPlayer.play().catch(() => {}); }
+              await refreshQueue();
+              toast("Playback recovered");
+            }).catch(() => toast("Recovery failed"))}
+          >
+            <Text style={[styles.rowTitle, { color: t.text, flex: 1 }]}>
+              Recover playback
             </Text>
             <Icon name="volume" size={22} color={t.dim} />
           </Pressable>
@@ -5176,6 +5311,34 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     overflow: "hidden",
   },
+  queueSheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    maxHeight: "62%",
+    backgroundColor: "#0A0A0A",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderColor: "#262626",
+    paddingHorizontal: 24,
+    paddingTop: 18,
+    paddingBottom: 24,
+  },
+  queueHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  queueTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "700" },
+  queueRow: { height: 56, justifyContent: "center" },
+  queueRowActions: { position: "absolute", right: 0, top: 14, flexDirection: "row", gap: 18 },
+  queueAction: { color: "#BDBDBD", fontSize: 17, fontWeight: "700" },
+  queueRowTitle: { color: "#E8E8E8", fontSize: 16 },
+  queueRowActive: { color: "#D0021B", fontWeight: "700" },
+  queueRowArtist: { color: "#8A8A8A", fontSize: 13, marginTop: 2 },
   glassBtn: {
     width: 48,
     height: 48,

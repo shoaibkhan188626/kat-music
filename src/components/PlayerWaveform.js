@@ -1,6 +1,6 @@
 import React, {useEffect, useRef} from 'react';
 import {Animated, NativeEventEmitter, NativeModules, PermissionsAndroid, StyleSheet, View} from 'react-native';
-import {shouldApplyFft, lineOffset, peakIndex, segmentAngle} from './waveformMath';
+import {shouldApplyFft, lineOffset, peakIndex, segmentAngle, segmentScale, smoothPoints} from './waveformMath';
 
 const {KatVisualizer} = NativeModules;
 const BANDS = 31;
@@ -10,13 +10,16 @@ const STEP = WIDTH / (POINTS - 1);
 
 // ONE continuous oscilloscope line, centred under the dial (Shoaib,
 // 2026-12-26: "bas ek line hi rehne do", one polyline, not sections).
-// The trace is 60 joined segments, each rotated to meet its neighbours
-// so the line is unbroken end to end, with a red dot on the peak.
+// The trace is a Catmull-Rom smoothed curve rendered as 60 overlapping
+// round-capped segments, each scaled to its exact endpoint distance so
+// neighbouring ends always meet: one unbroken line, red dot on the peak.
+// (Fixed-length segments gapped on steep slopes; Shoaib, 2026-12-26.)
 // No dynamic SVG (AUR-P0-001), no per-event Animated.timing (D07):
 // FFT coalesced to ~12.5Hz, setValue only, cleanup on unmount.
 const PlayerWaveform = React.memo(({playing, enabled}) => {
   const segY = useRef(Array.from({length: POINTS - 1}, () => new Animated.Value(0))).current;
   const segA = useRef(Array.from({length: POINTS - 1}, () => new Animated.Value(0))).current;
+  const segS = useRef(Array.from({length: POINTS - 1}, () => new Animated.Value(segmentScale(0, STEP)))).current;
   const dotX = useRef(new Animated.Value(WIDTH / 2)).current;
   const dotY = useRef(new Animated.Value(0)).current;
   const offsetsRef = useRef(Array.from({length: BANDS}, () => 0));
@@ -26,6 +29,7 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
       offsetsRef.current = Array.from({length: BANDS}, () => 0);
       segY.forEach(v => v.setValue(0));
       segA.forEach(v => v.setValue(0));
+      segS.forEach(v => v.setValue(segmentScale(0, STEP)));
       dotX.setValue(WIDTH / 2);
       dotY.setValue(0);
     };
@@ -40,17 +44,12 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
       for (let i = 0; i < BANDS; i++) {
         offsetsRef.current[i] = lineOffset(offsetsRef.current[i], bands[i] || 0);
       }
-      // Interpolate 31 bands to 61 points for a smooth unbroken trace.
-      const pts = [];
-      for (let i = 0; i < POINTS; i++) {
-        const pos = (i / (POINTS - 1)) * (BANDS - 1);
-        const lo = Math.floor(pos);
-        const hi = Math.min(BANDS - 1, lo + 1);
-        pts.push(offsetsRef.current[lo] + (offsetsRef.current[hi] - offsetsRef.current[lo]) * (pos - lo));
-      }
+      const pts = smoothPoints(offsetsRef.current, POINTS);
       for (let i = 0; i < POINTS - 1; i++) {
+        const dy = pts[i + 1] - pts[i];
         segY[i].setValue((pts[i] + pts[i + 1]) / 2);
-        segA[i].setValue(segmentAngle(pts[i + 1] - pts[i], STEP));
+        segA[i].setValue(segmentAngle(dy, STEP));
+        segS[i].setValue(segmentScale(dy, STEP));
       }
       const peak = peakIndex(offsetsRef.current);
       dotX.setValue((peak / (BANDS - 1)) * WIDTH);
@@ -93,11 +92,12 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
       if (sub) { sub.remove(); }
       segY.forEach(v => v.stopAnimation());
       segA.forEach(v => v.stopAnimation());
+      segS.forEach(v => v.stopAnimation());
       dotX.stopAnimation();
       dotY.stopAnimation();
       try { KatVisualizer.stop(); } catch (e) {}
     };
-  }, [playing, enabled, segY, segA, dotX, dotY]);
+  }, [playing, enabled, segY, segA, segS, dotX, dotY]);
 
   return (
     <View style={styles.wrap} pointerEvents="none">
@@ -105,10 +105,11 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
         <Animated.View
           key={i}
           style={[styles.segment, {
-            left: i * STEP - 1,
+            left: i * STEP,
             transform: [
               {translateY: v},
               {rotate: segA[i].interpolate({inputRange: [-90, 90], outputRange: ['-90deg', '90deg']})},
+              {scaleX: segS[i]},
             ],
           }]}
         />
@@ -120,7 +121,7 @@ const PlayerWaveform = React.memo(({playing, enabled}) => {
 
 const styles = StyleSheet.create({
   wrap: {height: 48, width: WIDTH, alignSelf: 'center', justifyContent: 'center'},
-  segment: {position: 'absolute', top: 23, width: STEP + 2, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF'},
+  segment: {position: 'absolute', top: 22.75, width: STEP, height: 2.5, borderRadius: 1.25, backgroundColor: '#FFFFFF'},
   dot: {position: 'absolute', left: -3, top: 20, width: 7, height: 7, borderRadius: 4, backgroundColor: '#D0021B'},
 });
 

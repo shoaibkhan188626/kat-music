@@ -5,6 +5,7 @@ import Svg, {Circle, Path} from 'react-native-svg';
 // detail that carries a primary colour.
 const ICONS = {
   back: c => <Path d="M21 12H3M11 4l-8 8 8 8" stroke={c} />,
+  close: c => <Path d="M5 5l14 14M19 5L5 19" stroke={c} />,
   settings: c => (
     <>
       <Circle cx={12} cy={12} r={7} stroke={c} />

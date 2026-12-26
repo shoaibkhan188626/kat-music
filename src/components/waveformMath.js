@@ -28,4 +28,29 @@ const peakIndex = offsets => {
 };
 // Angle in degrees for a joined trace segment rising dy over dx.
 const segmentAngle = (dy, dx) => Math.atan2(dy, dx) * 180 / Math.PI;
-module.exports = {FFT_MIN_INTERVAL_MS, shouldApplyFft, barScale, lineOffset, peakIndex, segmentAngle};
+// Scale factor so a segment of base width dx, rotated by segmentAngle,
+// exactly spans its endpoints plus overlap. Fixed-length segments left
+// visible gaps on steep slopes: their horizontal projection shrank below
+// dx, so neighbouring ends no longer met (Shoaib screenshot 2026-12-26).
+const segmentScale = (dy, dx, overlap = 2.5) =>
+  (Math.hypot(dx, dy) + overlap) / dx;
+// Catmull-Rom smoothing of band offsets into `points` trace points, so
+// the line curves through the bands instead of stepping between them.
+const smoothPoints = (offsets, points) => {
+  const n = offsets.length;
+  const pts = [];
+  for (let i = 0; i < points; i++) {
+    const pos = (i / (points - 1)) * (n - 1);
+    const lo = Math.min(n - 2, Math.floor(pos));
+    const t = pos - lo;
+    const p0 = offsets[Math.max(0, lo - 1)];
+    const p1 = offsets[lo];
+    const p2 = offsets[lo + 1];
+    const p3 = offsets[Math.min(n - 1, lo + 2)];
+    pts.push(0.5 * ((2 * p1) + (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t));
+  }
+  return pts;
+};
+module.exports = {FFT_MIN_INTERVAL_MS, shouldApplyFft, barScale, lineOffset, peakIndex, segmentAngle, segmentScale, smoothPoints};

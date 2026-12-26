@@ -16,6 +16,7 @@ import TrackPlayer, {
 import BauhausProgressRing from "./BauhausProgressRing";
 import LinearSeekBar from "./LinearSeekBar";
 import PlayerWaveform from "./PlayerWaveform";
+import BauhausClockHands from "./BauhausClockHands";
 import { BauhausArtwork } from "./ArtworkComponents";
 import { ratioFromProgress } from "./progressRingMath";
 
@@ -201,11 +202,14 @@ const ProgressSection = React.memo(({accent, scrubRatio, durationFallback, playi
   }, [progress.position, dur, onProgress]);
   return (
     <>
-      <BauhausProgressRing size={DIAL_SIZE} ratio={ratio} accent={accent}>
-        <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
-          <BauhausArtwork uri={artworkUri} size={artSize} />
-        </Pressable>
-      </BauhausProgressRing>
+      <View style={{width: DIAL_SIZE, height: DIAL_SIZE}}>
+        <BauhausProgressRing size={DIAL_SIZE} ratio={ratio} accent={accent}>
+          <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
+            <BauhausArtwork uri={artworkUri} size={artSize} />
+          </Pressable>
+        </BauhausProgressRing>
+        <BauhausClockHands size={DIAL_SIZE} />
+      </View>
       <View style={styles.timeRow}>
         <PlayerWaveform playing={playing} enabled={waveform} />
       </View>
