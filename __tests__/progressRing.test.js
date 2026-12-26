@@ -47,3 +47,18 @@ describe('waveform FFT coalescing', () => {
     expect(Number.isFinite(barScale(NaN, 0.5))).toBe(true);
   });
 });
+
+describe('oscilloscope line waveform', () => {
+  const {lineOffset, peakIndex} = require('../src/components/waveformMath');
+  test('silence rests on centre line, full level rises', () => {
+    expect(lineOffset(0, 0)).toBe(0);
+    expect(lineOffset(0, 1)).toBeCloseTo(-9.9);
+    expect(lineOffset(-18, 1)).toBe(-18);
+    expect(lineOffset(0, NaN)).toBe(0);
+    expect(Number.isFinite(lineOffset(NaN, 0.5))).toBe(true);
+  });
+  test('peak dot sits on highest point', () => {
+    expect(peakIndex([0, -5, -12, -3])).toBe(2);
+    expect(peakIndex([0, 0, 0])).toBe(0);
+  });
+});
