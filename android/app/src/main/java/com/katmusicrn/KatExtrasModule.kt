@@ -81,9 +81,15 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
         thread {
             try {
                 if (uri.isNullOrEmpty()) { promise.resolve(null); return@thread }
-                val bitmap = react.contentResolver.openInputStream(Uri.parse(uri))?.use {
-                    BitmapFactory.decodeStream(it)
-                } ?: run { promise.resolve(null); return@thread }
+                val bitmap = try {
+                    when {
+                        uri.startsWith("content://") || uri.startsWith("file://") ->
+                            react.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+                        uri.startsWith("http") ->
+                            java.net.URL(uri).openStream().use { BitmapFactory.decodeStream(it) }
+                        else -> BitmapFactory.decodeFile(uri)
+                    }
+                } catch (e: Exception) { null } ?: run { promise.resolve(null); return@thread }
                 val small = Bitmap.createScaledBitmap(bitmap, 24, 24, true)
                 fun avg(y0: Int, y1: Int): String {
                     var r = 0L; var g = 0L; var b = 0L; var n = 0L
@@ -780,6 +786,46 @@ class KatExtrasModule(private val react: ReactApplicationContext) :
                     else "$kind · $label"
                 }.distinct()
             promise.resolve(names.joinToString("\n"))
+        } catch (e: Exception) { promise.reject("OUTPUT", e.message, e) }
+    }
+
+    // Route playback: "speaker" forces built-in speaker, "bluetooth"
+    // prefers a connected Bluetooth device, "auto" clears the override.
+    // Uses communication-device routing (API 31+); media follows the
+    // selected device on modern Android. Returns the applied route.
+    @ReactMethod
+    fun setOutputRoute(route: String, promise: Promise) {
+        try {
+            val audio = react.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (android.os.Build.VERSION.SDK_INT < 31) {
+                @Suppress("DEPRECATION")
+                audio.isSpeakerphoneOn = route == "speaker"
+                promise.resolve(route)
+                return
+            }
+            when (route) {
+                "auto" -> { audio.clearCommunicationDevice(); promise.resolve("auto") }
+                "speaker", "bluetooth" -> {
+                    val want = if (route == "speaker")
+                        listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+                    else
+                        listOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                               AudioDeviceInfo.TYPE_BLE_HEADSET,
+                               AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+                    val device = audio.availableCommunicationDevices
+                        .firstOrNull { it.type in want }
+                        ?: audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                            .firstOrNull { it.type in want }
+                    if (device == null) {
+                        promise.reject("OUTPUT", "No $route device available", null)
+                    } else {
+                        val ok = audio.setCommunicationDevice(device)
+                        if (ok) promise.resolve(route)
+                        else promise.reject("OUTPUT", "Route change refused", null)
+                    }
+                }
+                else -> promise.reject("OUTPUT", "Unknown route $route", null)
+            }
         } catch (e: Exception) { promise.reject("OUTPUT", e.message, e) }
     }
 }

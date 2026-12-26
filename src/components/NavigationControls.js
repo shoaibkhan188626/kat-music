@@ -7,6 +7,7 @@ import {
 import {
   Animated,
   Pressable,
+  Vibration,
   View,
   Text,
   StyleSheet,
@@ -28,8 +29,14 @@ const GlassButton = React.memo(
     accessibilityHint,
     accessibilityState,
     disabled = false,
+    motion,
+    pressScale = 0.92,
+    haptic = false,
   }) => {
     const scale = useRef(new Animated.Value(1)).current;
+    const travel = useRef(new Animated.Value(0)).current;
+    const spin = useRef(new Animated.Value(0)).current;
+    const spinTarget = useRef(0);
     const reducedMotion = useReducedMotion();
 
     useEffect(() => {
@@ -56,6 +63,34 @@ const GlassButton = React.memo(
         friction: 12,
       }).start();
     };
+    const runMotion = () => {
+      if (haptic) Vibration.vibrate(8);
+      if (!motion || reducedMotion) return;
+      if (motion === "travel-next" || motion === "travel-prev") {
+        const dir = motion === "travel-next" ? 1 : -1;
+        Animated.sequence([
+          Animated.timing(travel, {toValue: 12 * dir, duration: 110, useNativeDriver: true}),
+          Animated.spring(travel, {toValue: 0, useNativeDriver: true, speed: 20, bounciness: 6}),
+        ]).start();
+      } else if (motion === "rotate180" || motion === "rotate360") {
+        spinTarget.current += motion === "rotate180" ? 180 : 360;
+        Animated.timing(spin, {
+          toValue: spinTarget.current, duration: 320, useNativeDriver: true,
+        }).start();
+      } else if (motion === "hop") {
+        Animated.sequence([
+          Animated.timing(travel, {toValue: -6, duration: 90, useNativeDriver: true}),
+          Animated.spring(travel, {toValue: 0, useNativeDriver: true, speed: 22, bounciness: 8}),
+        ]).start();
+      }
+    };
+    const motionTransform = motion === "hop"
+      ? [{translateY: travel}]
+      : motion && motion.startsWith("travel")
+        ? [{translateX: travel}]
+        : motion && motion.startsWith("rotate")
+          ? [{rotate: spin.interpolate({inputRange: [0, 360], outputRange: ["0deg", "360deg"]})}]
+          : [];
     return (
       <Pressable
         accessibilityRole="button"
@@ -69,8 +104,8 @@ const GlassButton = React.memo(
           disabled,
         }}
         disabled={disabled}
-        onPress={onPress}
-        onPressIn={() => springTo(0.92)}
+        onPress={() => { runMotion(); if (onPress) onPress(); }}
+        onPressIn={() => springTo(reducedMotion ? 1 : pressScale)}
         onPressOut={() => springTo(1)}
         style={{
           minWidth: MIN_TOUCH_TARGET,
@@ -80,7 +115,7 @@ const GlassButton = React.memo(
           opacity: disabled ? 0.45 : 1,
         }}
       >
-        <Animated.View style={[style, { transform: [{ scale }] }]}>
+        <Animated.View style={[style, { transform: [{ scale }, ...motionTransform] }]}>
           {children || <Icon name={icon} size={iconSize} color={iconColor} />}
         </Animated.View>
       </Pressable>

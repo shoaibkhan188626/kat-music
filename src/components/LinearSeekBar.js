@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
 import { View, Text, StyleSheet } from "react-native";
+import useReducedMotion from "../hooks/useReducedMotion";
 import { fmt } from "../utils/formatters";
 
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -10,6 +11,8 @@ export default function LinearSeekBar({
   accent = "#D8B978",
   onSeek,
 }) {
+  const reducedMotion = useReducedMotion();
+  const [scrubbing, setScrubbing] = React.useState(false);
   const widthRef = useRef(1);
   const ratioRef = useRef(0);
   const safeRatio = clamp(Number(ratio) || 0);
@@ -59,12 +62,14 @@ export default function LinearSeekBar({
           }
         }}
         onStartShouldSetResponder={() => enabled}
-        onResponderGrant={event => update(event, "move")}
+        onResponderGrant={event => { setScrubbing(true); update(event, "move"); }}
         onResponderMove={event => update(event, "move")}
         onResponderRelease={() => {
+          setScrubbing(false);
           onSeek?.(ratioRef.current, "end");
         }}
         onResponderTerminate={() => {
+          setScrubbing(false);
           onSeek?.(null, "cancel");
         }}
         onResponderTerminationRequest={() => false}
@@ -87,6 +92,7 @@ export default function LinearSeekBar({
             {
               left: `${safeRatio * 100}%`,
               backgroundColor: accent,
+              transform: [{scale: scrubbing && !reducedMotion ? 1.7 : 1}],
             },
           ]}
         />

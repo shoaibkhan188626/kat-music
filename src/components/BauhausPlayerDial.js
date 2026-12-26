@@ -16,7 +16,9 @@ import TrackPlayer, {
 import BauhausProgressRing from "./BauhausProgressRing";
 import LinearSeekBar from "./LinearSeekBar";
 import PlayerWaveform from "./PlayerWaveform";
+import BauhausClockHands from "./BauhausClockHands";
 import { BauhausArtwork } from "./ArtworkComponents";
+import { ratioFromProgress } from "./progressRingMath";
 
 import {
   DIAL_SIZE,
@@ -42,12 +44,28 @@ const BauhausPlayerDial = React.memo(
     onArtworkLongPress,
 
   }) => {
-    const progress = useProgress(200);
-    const dur = progress.duration || durationFallback || 0;
+    // D06-C4: progress tick consumed in leaf components (ring/seek bar),
+    // not here, so the dial does not re-render 5x/s.
     const [scrubRatio, setScrubRatio] = useState(null);
     const pendingRef = useRef(null); // {targetSec, until} after a committed seek
-    const durRef = useRef(dur);
-    durRef.current = dur;
+    const durRef = useRef(durationFallback || 0);
+    const posRef=useRef(null);
+    const onProgress = useCallback((position, duration) => {
+      if (duration) durRef.current = duration;
+      if (posRef.current !== position) {
+        posRef.current = position;
+      }
+      const pending = pendingRef.current;
+      if (
+        pending &&
+        pending.committed &&
+        (Math.abs(position - pending.targetSec) < 1.5 ||
+          Date.now() > pending.until)
+      ) {
+        pendingRef.current = null;
+        setScrubRatio(null);
+      }
+    }, []);
 
     const seekTrackRef = useRef(trackId);
     seekTrackRef.current = trackId;
@@ -57,19 +75,6 @@ const BauhausPlayerDial = React.memo(
       pendingRef.current = null;
       setScrubRatio(null);
     }, [trackId]);
-
-    useEffect(() => {
-      const pending = pendingRef.current;
-      if (
-        pending &&
-        pending.committed &&
-        (Math.abs(progress.position - pending.targetSec) < 1.5 ||
-          Date.now() > pending.until)
-      ) {
-        pendingRef.current = null;
-        setScrubRatio(null);
-      }
-    }, [progress.position]);
 
     const onSeek = useCallback((ratio, phase) => {
       if (phase === "move") {
@@ -162,45 +167,63 @@ const BauhausPlayerDial = React.memo(
       }
     }, []);
 
-    const ratio =
-      scrubRatio !== null
-        ? scrubRatio
-        : dur
-        ? Math.min(1, progress.position / dur)
-        : 0;
-
     const artSize = DIAL_SIZE - 40;
     return (
       <View style={{ alignSelf: "stretch", alignItems: "center" }}>
-        <BauhausProgressRing
-          size={DIAL_SIZE}
-          ratio={ratio}
+        <ProgressSection
           accent={accentColor}
-
-        >
-          <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
-            <BauhausArtwork uri={artworkUri} size={artSize} />
-          </Pressable>
-        </BauhausProgressRing>
-        <View style={styles.timeRow}>
-          <PlayerWaveform playing={playing} enabled={waveform} />
-        </View>
-        <LinearSeekBar
-          ratio={ratio}
-          duration={dur}
-          accent={accentColor}
+          scrubRatio={scrubRatio}
+          durationFallback={durationFallback}
+          playing={playing}
+          waveform={waveform}
+          onProgress={onProgress}
           onSeek={onSeek}
+          artworkUri={artworkUri}
+          artSize={artSize}
+          onArtworkPress={onArtworkPress}
+          onArtworkLongPress={onArtworkLongPress}
         />
       </View>
     );
   },
 );
 
+// Single shared progress poller (AUR-P0-001): one useProgress(200)
+// feeds ring, waveform row and seek bar from the same ratio, so a
+// backward seek can never flicker between disagreeing pollers.
+const ProgressSection = React.memo(({accent, scrubRatio, durationFallback, playing, waveform, onProgress, onSeek, artworkUri, artSize, onArtworkPress, onArtworkLongPress}) => {
+  const progress = useProgress(200);
+  const dur = progress.duration || durationFallback || 0;
+  const ratio = ratioFromProgress(progress.position, dur, scrubRatio);
+  useEffect(() => {
+    if (onProgress) {
+      onProgress(progress.position, dur);
+    }
+  }, [progress.position, dur, onProgress]);
+  return (
+    <>
+      <View style={{width: DIAL_SIZE, height: DIAL_SIZE}}>
+        {/* Hands behind artwork: rendered first, ring/ticks/art above */}
+        <BauhausClockHands size={DIAL_SIZE} />
+        <BauhausProgressRing size={DIAL_SIZE} ratio={ratio} accent={accent}>
+          <Pressable onPress={onArtworkPress} onLongPress={onArtworkLongPress}>
+            <BauhausArtwork uri={artworkUri} size={artSize} />
+          </Pressable>
+        </BauhausProgressRing>
+      </View>
+      <View style={styles.timeRow}>
+        <PlayerWaveform playing={playing} enabled={waveform} />
+      </View>
+      <LinearSeekBar ratio={ratio} duration={dur} accent="#E10600" onSeek={onSeek} />
+    </>
+  );
+});
+
 const styles = StyleSheet.create({
   timeRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
     alignSelf: "stretch",
     marginTop: 20,
     paddingHorizontal: 12,

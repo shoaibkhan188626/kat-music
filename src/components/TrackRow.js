@@ -1,6 +1,7 @@
-import React from "react";
+import React, {useEffect, useRef} from "react";
 
 import {
+  Animated,
   Pressable,
   Text,
   View,
@@ -22,6 +23,41 @@ import {
   trackAccessibilityLabel,
 } from "../utils/accessibility";
 
+// Animated equaliser bars overlaid on the current queue row artwork.
+const EqBars = ({playing}) => {
+  const bars = useRef([0, 1, 2].map(() => new Animated.Value(0.3))).current;
+  useEffect(() => {
+    if (!playing) {
+      bars.forEach((b) => b.setValue(0.3));
+      return undefined;
+    }
+    const loops = bars.map((b, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(b, {
+            toValue: 1, duration: 320 + i * 140, useNativeDriver: true,
+          }),
+          Animated.timing(b, {
+            toValue: 0.25, duration: 320 + i * 140, useNativeDriver: true,
+          }),
+        ]),
+      ),
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [playing, bars]);
+  return (
+    <View style={styles.eqWrap} pointerEvents="none">
+      {bars.map((b, i) => (
+        <Animated.View
+          key={i}
+          style={[styles.eqBar, {transform: [{scaleY: b}]}]}
+        />
+      ))}
+    </View>
+  );
+};
+
 const TrackRow = React.memo(({
   track,
   index,
@@ -33,6 +69,9 @@ const TrackRow = React.memo(({
   rightLabel,
   onPress,
   onMenu,
+  isPlaying,
+  onLongPress,
+  variant,
 }) => (
   <View style={[
     styles.row,
@@ -53,7 +92,8 @@ const TrackRow = React.memo(({
       }
       accessibilityHint="Play this track"
       onPress={() => onPress(list, track)}
-      onLongPress={() => onMenu(track, list)}
+      onLongPress={() => (onLongPress ? onLongPress(track, list) : onMenu(track, list))}
+      delayLongPress={350}
       style={({ pressed }) => [
         styles.mainAction,
         {
@@ -65,7 +105,7 @@ const TrackRow = React.memo(({
         },
       ]}
     >
-      <Text style={[
+      {variant !== "queue" && (<Text style={[
         styles.rowNum,
         {
           color: isCurrent
@@ -74,15 +114,18 @@ const TrackRow = React.memo(({
         },
       ]}>
         {String(index + 1).padStart(2, "0")}
-      </Text>
+      </Text>)}
 
-      <ArtworkImage
-        uri={track.artwork}
-        style={styles.thumb}
-        iconSize={22}
-        fallbackBg={t.card2}
-        iconColor={t.dim}
-      />
+      <View style={{position: "relative"}}>
+        <ArtworkImage
+          uri={track.artwork}
+          style={variant === "queue" ? styles.thumbQueue : styles.thumb}
+          iconSize={22}
+          fallbackBg={t.card2}
+          iconColor={t.dim}
+        />
+        {variant === "queue" && isCurrent && <EqBars playing={!!isPlaying} />}
+      </View>
 
       <View style={{
         flex: 1,
@@ -110,11 +153,13 @@ const TrackRow = React.memo(({
           ]}
         >
           {track.artist || "Unknown artist"}
-          {track.album ? ` \u2022 ${track.album}` : ""}
+          {variant === "queue"
+            ? ` \u2022 ${fmt(track.duration)}`
+            : track.album ? ` \u2022 ${track.album}` : ""}
         </Text>
       </View>
 
-      {isFav && (
+      {variant !== "queue" && isFav && (
         <Icon
           name="heart"
           size={16}
@@ -122,7 +167,7 @@ const TrackRow = React.memo(({
         />
       )}
 
-      <Text
+      {variant !== "queue" && (<Text
         numberOfLines={1}
         style={[
           styles.rowDur,
@@ -130,7 +175,7 @@ const TrackRow = React.memo(({
         ]}
       >
         {rightLabel || fmt(track.duration)}
-      </Text>
+      </Text>)}
     </Pressable>
 
     <Pressable
@@ -146,11 +191,11 @@ const TrackRow = React.memo(({
         },
       ]}
     >
-      <Icon
-        name="dots"
-        size={20}
-        color={t.dim}
-      />
+      {variant === "queue" ? (
+        <Text style={{color: t.dim, fontSize: 20, fontWeight: "300"}}>{"\u2261"}</Text>
+      ) : (
+        <Icon name="dots" size={20} color={t.dim} />
+      )}
     </Pressable>
   </View>
 ));
@@ -190,6 +235,22 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 9,
+  },
+  thumbQueue: {
+    width: 56,
+    height: 56,
+    borderRadius: 6,
+  },
+  eqWrap: {
+    position: "absolute", left: 0, right: 0, bottom: 0, height: 22,
+    flexDirection: "row", alignItems: "flex-end", justifyContent: "center",
+    gap: 3, paddingBottom: 5,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderBottomLeftRadius: 6, borderBottomRightRadius: 6,
+  },
+  eqBar: {
+    width: 3, height: 14, borderRadius: 1.5, backgroundColor: "#FFFFFF",
+    transformOrigin: "bottom",
   },
   rowTitle: {
     fontSize: 15,

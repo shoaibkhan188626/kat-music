@@ -1,10 +1,22 @@
-import React from 'react';
+import React, {useEffect, useRef} from 'react';
+import {Animated, View} from 'react-native';
+import useReducedMotion from '../hooks/useReducedMotion';
 import Svg, {Circle, Path} from 'react-native-svg';
 
 // Thin-stroke icons from the Bauhaus Player design. `accent` colours the one
 // detail that carries a primary colour.
 const ICONS = {
   back: c => <Path d="M21 12H3M11 4l-8 8 8 8" stroke={c} />,
+  'chevron-down': c => <Path d="M4 8l8 8 8-8" stroke={c} />,
+  'chevron-up': c => <Path d="M4 16l8-8 8 8" stroke={c} />,
+  close: c => <Path d="M5 5l14 14M19 5L5 19" stroke={c} />,
+  dots: c => (
+    <>
+      <Circle cx={12} cy={5} r={1.8} fill={c} stroke="none" />
+      <Circle cx={12} cy={12} r={1.8} fill={c} stroke="none" />
+      <Circle cx={12} cy={19} r={1.8} fill={c} stroke="none" />
+    </>
+  ),
   settings: c => (
     <>
       <Circle cx={12} cy={12} r={7} stroke={c} />
@@ -46,5 +58,39 @@ export default function LineIcon({name, size = 24, color = '#FFFFFF', accent}) {
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeWidth={1.7}>
       {ICONS[name](color, accent || color)}
     </Svg>
+  );
+}
+
+// Vertical dots that hop in stagger when `trigger` changes (AUR-UI-003).
+export function HopDots({trigger = 0, color = '#FFFFFF', size = 28}) {
+  const reducedMotion = useReducedMotion();
+  const hops = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return undefined; }
+    if (reducedMotion) return undefined;
+    const anims = hops.map((h, i) =>
+      Animated.sequence([
+        Animated.delay(i * 60),
+        Animated.timing(h, {toValue: -5, duration: 90, useNativeDriver: true}),
+        Animated.spring(h, {toValue: 0, useNativeDriver: true, speed: 24, bounciness: 7}),
+      ]),
+    );
+    anims.forEach(a => a.start());
+    return () => anims.forEach(a => a.stop());
+  }, [trigger, reducedMotion, hops]);
+  const dot = Math.max(4, size / 6);
+  return (
+    <View style={{width: size, height: size, alignItems: 'center', justifyContent: 'center', gap: dot * 0.9}}>
+      {hops.map((h, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            width: dot, height: dot, borderRadius: dot / 2,
+            backgroundColor: color, transform: [{translateY: h}],
+          }}
+        />
+      ))}
+    </View>
   );
 }

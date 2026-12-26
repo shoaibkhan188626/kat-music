@@ -36,6 +36,7 @@ const P = {
   cast: 'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c5.18 0 9.4 4.22 9.4 9.4H13C13 14.61 7.61 9.2 1 9.2V10zm20-7H3c-1.1 0-2 .9-2 2v2h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z',
   widget: 'M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z',
   eq: 'M7 4h2v16H7V4zm-2 6h6v2H5v-2zm10-6h2v16h-2V4zm-2 10h6v2h-6v-2z',
+  download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   info: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
 };
 
